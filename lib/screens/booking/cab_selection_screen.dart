@@ -174,7 +174,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               carryingPet: widget.petType != null,
               addons:
                   widget.petType != null
-                      ? {'petAllowance': true, 'petCount': 1}
+                      ? {'petAllowance': true}
                       : null,
             ).timeout(const Duration(seconds: 4));
 

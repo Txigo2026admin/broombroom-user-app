@@ -78,6 +78,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   late TextEditingController _pincodeController;
   late TextEditingController _phoneController;
   String _displayDialCode = '+91';
+  late int _selectedPaymentPercent;
 
   // Dynamic Add-on States (loaded from Admin /api/addons)
   List<AddonItem> _addons = List<AddonItem>.from(AddonService.defaultAddons);
@@ -136,7 +137,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     _pickupLocationController = TextEditingController(text: widget.from);
     _dropLocationController = TextEditingController(text: widget.to);
     _stateController = TextEditingController(text: _inferInitialState());
-    _pincodeController = TextEditingController(text: _extractPincode(widget.from));
+    _pincodeController = TextEditingController(
+      text: _extractPincode(widget.from),
+    );
     _nameController = TextEditingController();
     _emailController = TextEditingController();
 
@@ -218,12 +221,21 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   }
 
   Future<void> _loadAddons() async {
+    final double previousPetPrice = _petAddonPrice;
     final fetched = await AddonService.getAddons();
     if (!mounted) return;
     setState(() {
       _addons = fetched;
       _isLoadingAddons = false;
       if (_includePet) {
+        final double updatedPetPrice = _petAddonPrice;
+        if (widget.petType != null &&
+            (updatedPetPrice - previousPetPrice).abs() > 0.01) {
+          _basePrice = (_basePrice + previousPetPrice - updatedPetPrice).clamp(
+            0.0,
+            double.infinity,
+          );
+        }
         for (final a in _addons) {
           if (a.isPetAddon) {
             _selectedAddons[a.key] = true;
@@ -378,12 +390,29 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     return 20;
   }
 
-  int _selectedPaymentPercent = 20;
-
   double get _payableAmount {
-    if (_selectedPaymentPercent == 0) return 0.0;
-    if (_selectedPaymentPercent == 100) return _finalPrice;
-    return (_finalPrice * (_selectedPaymentPercent / 100.0));
+    // Book at ₹0: Pay only selected add-ons now
+    if (_selectedPaymentPercent == 0) {
+      return _addonsTotal;
+    }
+
+    // Pay 100% of the complete booking fare
+    if (_selectedPaymentPercent == 100) {
+      return _finalPrice;
+    }
+
+    // Discount applies to base fare only
+    final double discountedBaseFare = (_basePrice - _discount).clamp(
+      0.0,
+      double.infinity,
+    );
+
+    // Calculate advance on base fare
+    final double baseFareAdvance =
+        discountedBaseFare * (_selectedPaymentPercent / 100.0);
+
+    // Add 100% of add-ons
+    return baseFareAdvance + _addonsTotal;
   }
 
   bool _isCreatingBooking = false;
@@ -508,18 +537,24 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         };
         final List<Map<String, dynamic>> selectedItems = [];
         for (final addon in _addons) {
-          final bool active = addon.isPetAddon
-              ? _includePet
-              : (_selectedAddons[addon.key] == true);
+          final bool active =
+              addon.isPetAddon
+                  ? _includePet
+                  : (_selectedAddons[addon.key] == true);
           addonMap[addon.key] = active;
           final lk = '${addon.key} ${addon.name}'.toLowerCase();
-          if (lk.contains('roof') || lk.contains('carrier') || lk.contains('luggage')) {
+          if (lk.contains('roof') ||
+              lk.contains('carrier') ||
+              lk.contains('luggage')) {
             addonMap['roofCarrier'] = active;
             if (active) addonMap['roofCarrierFee'] = addon.price;
           } else if (lk.contains('lang')) {
             addonMap['language'] = active;
             if (active) addonMap['languageFee'] = addon.price;
-          } else if (lk.contains('vehicle') || lk.contains('car') || lk.contains('2022') || lk.contains('2023')) {
+          } else if (lk.contains('vehicle') ||
+              lk.contains('car') ||
+              lk.contains('2022') ||
+              lk.contains('2023')) {
             addonMap['newVehicle'] = active;
             if (active) addonMap['newVehicleFee'] = addon.price;
           } else if (lk.contains('sight')) {
@@ -536,7 +571,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             selectedItems.add({
               'key': addon.key,
               'name': addon.name,
-              'price': addon.isPetAddon ? (addon.price * _petCount) : addon.price,
+              'price':
+                  addon.isPetAddon ? (addon.price * _petCount) : addon.price,
             });
           }
         }
@@ -631,7 +667,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              orderRes.message ?? 'Cashfree gateway is initializing. You can tap Pay Now below.',
+              orderRes.message ??
+                  'Cashfree gateway is initializing. You can tap Pay Now below.',
             ),
             backgroundColor: const Color(0xFFE65100),
           ),
@@ -1565,10 +1602,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 if (description.isNotEmpty)
                   Text(
                     description,
-                    style: GoogleFonts.outfit(
-                      fontSize: 10.5,
-                      color: kInkSoft,
-                    ),
+                    style: GoogleFonts.outfit(fontSize: 10.5, color: kInkSoft),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1912,9 +1946,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                                   ),
                                 ),
                                 Text(
-                                  _selectedPaymentPercent == 0
-                                      ? 'Pay Later'
-                                      : '₹ ${_payableAmount.toStringAsFixed(0)}',
+                                  '₹ ${_payableAmount.toStringAsFixed(0)}',
                                   style: GoogleFonts.outfit(
                                     color: kInk,
                                     fontSize: 11.5,
