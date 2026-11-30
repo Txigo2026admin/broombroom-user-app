@@ -49,7 +49,7 @@ Future<String> launchCashfree(
             .setPaymentSessionId(paymentSessionId)
             .build();
 
-    final checkout = CFWebCheckoutPaymentBuilder().setSession(session!).build();
+    final checkout = CFWebCheckoutPaymentBuilder().setSession(session).build();
 
     final gateway = CFPaymentGatewayService();
 

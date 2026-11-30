@@ -65,6 +65,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
 
       // Step 2: Open Cashfree PG Checkout
       await PaymentService.openCashfreeCheckout(
+        orderId: orderResult.orderId ?? bookingId,
         paymentSessionId: orderResult.paymentSessionId!,
         env: orderResult.environment ?? 'sandbox',
       );

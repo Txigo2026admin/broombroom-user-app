@@ -179,7 +179,7 @@ class AccountScreen extends StatelessWidget {
           }
           Widget nextScreen;
           if (title == 'My bookings') {
-            nextScreen = const BookingsScreen();
+            nextScreen = BookingsScreen(phoneNumber: phoneNumber);
           } else if (title == 'Account details') {
             nextScreen = AccountDetailsScreen(phoneNumber: phoneNumber);
           } else if (title == 'Help & Support (FAQs)') {

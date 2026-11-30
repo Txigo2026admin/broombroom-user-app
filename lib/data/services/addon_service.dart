@@ -27,8 +27,8 @@ class AddonItem {
       name.toLowerCase().contains('pet');
 
   factory AddonItem.fromJson(Map<String, dynamic> json) {
-    final rawPrice = json['price'];
-    final double parsedPrice =
+    final rawPrice = json['price'] ?? json['amount'] ?? json['fee'] ?? json['cost'];
+    double parsedPrice =
         rawPrice is num
             ? rawPrice.toDouble()
             : (double.tryParse(rawPrice?.toString() ?? '0') ?? 0.0);
@@ -38,6 +38,17 @@ class AddonItem {
         (json['key'] ?? '').toString().trim().isNotEmpty
             ? json['key'].toString().trim()
             : name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
+
+    // If backend returned 0/null price for a pet addon, extract from name or use default ₹1001
+    final lowerAll = '${key.toLowerCase()} ${name.toLowerCase()}';
+    if (parsedPrice <= 0 && lowerAll.contains('pet')) {
+      final rsMatch = RegExp(r'(?:rs\.?|₹)\s*(\d+(?:\.\d+)?)', caseSensitive: false).firstMatch(name);
+      if (rsMatch != null) {
+        parsedPrice = double.tryParse(rsMatch.group(1) ?? '') ?? 1001.0;
+      } else {
+        parsedPrice = 1001.0;
+      }
+    }
 
     return AddonItem(
       id: (json['id'] ?? key).toString(),

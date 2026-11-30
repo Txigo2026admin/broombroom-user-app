@@ -37,6 +37,10 @@ class Booking {
   final double fare;
   final double advance;
   final double dueFare;
+  final double addonAmount;
+  final double paidAmount;
+  final String? paymentStatus;
+  final String? paymentMethod;
   final String? status;
   final List<TimelineItem> timeline;
   final String? driverName;
@@ -82,6 +86,10 @@ class Booking {
     required this.fare,
     this.advance = 0,
     this.dueFare = 0,
+    this.addonAmount = 0,
+    this.paidAmount = 0,
+    this.paymentStatus,
+    this.paymentMethod,
     this.status,
     this.timeline = const [],
     this.driverName,
@@ -127,6 +135,7 @@ class Booking {
       'fare': fare,
       'advance': advance,
       'dueFare': dueFare,
+      'addonAmount': addonAmount,
       'driverName': driverName,
       'driverNumber': driverNumber,
       'carNo': carNo,
@@ -167,7 +176,10 @@ class Booking {
       duration: json['duration']?.toString(),
       petFriendly: json['petFriendly'] == true,
       petCount: parseInt(json['petCount']),
-      addons: json['addons'] is Map<String, dynamic> ? json['addons'] : null,
+      addons:
+          json['addons'] is Map
+              ? Map<String, dynamic>.from(json['addons'] as Map)
+              : null,
       source: json['source']?.toString() ?? 'BroomBoom App',
       searchDetails: json['searchDetails'],
       pickupLat: json['pickupLat']?.toString(),
@@ -185,9 +197,14 @@ class Booking {
       fare: parseDouble(json['fare']),
       advance: parseDouble(json['advance']),
       dueFare: parseDouble(json['dueFare']),
+      addonAmount: parseDouble(json['addonAmount']),
+      paidAmount: parseDouble(json['paidAmount']),
+      paymentStatus: json['paymentStatus']?.toString(),
+      paymentMethod: json['paymentMethod']?.toString(),
       status: json['status']?.toString(),
       timeline: (json['timeline'] as List? ?? [])
-          .map((item) => TimelineItem.fromJson(item))
+          .whereType<Map>()
+          .map((item) => TimelineItem.fromJson(Map<String, dynamic>.from(item)))
           .toList(),
       driverName: json['driverName']?.toString(),
       driverNumber: json['driverNumber']?.toString(),

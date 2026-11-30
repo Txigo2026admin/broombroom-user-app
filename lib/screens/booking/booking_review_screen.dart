@@ -74,6 +74,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   late TextEditingController _emailController;
   late TextEditingController _pickupLocationController;
   late TextEditingController _dropLocationController;
+  late TextEditingController _stateController;
+  late TextEditingController _pincodeController;
   late TextEditingController _phoneController;
   String _displayDialCode = '+91';
 
@@ -133,6 +135,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     // Auto-populate pickup and drop locations from the booking search
     _pickupLocationController = TextEditingController(text: widget.from);
     _dropLocationController = TextEditingController(text: widget.to);
+    _stateController = TextEditingController(text: _inferInitialState());
+    _pincodeController = TextEditingController(text: _extractPincode(widget.from));
     _nameController = TextEditingController();
     _emailController = TextEditingController();
 
@@ -151,6 +155,66 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
     _loadUserData();
     _loadAddons();
+  }
+
+  String _extractPincode(String address) {
+    final match = RegExp(r'\b([1-9][0-9]{5})\b').firstMatch(address);
+    return match?.group(1) ?? '';
+  }
+
+  String _inferInitialState() {
+    final pricingState = widget.pricingDetails?['state']?.toString().trim();
+    if (pricingState != null &&
+        pricingState.isNotEmpty &&
+        pricingState.toLowerCase() != 'null') {
+      return pricingState;
+    }
+    final lowerFrom = widget.from.toLowerCase();
+    const stateKeywords = <String, String>{
+      'west bengal': 'West Bengal',
+      'kolkata': 'West Bengal',
+      'howrah': 'West Bengal',
+      'siliguri': 'West Bengal',
+      'durgapur': 'West Bengal',
+      'delhi': 'Delhi',
+      'new delhi': 'Delhi',
+      'maharashtra': 'Maharashtra',
+      'mumbai': 'Maharashtra',
+      'pune': 'Maharashtra',
+      'karnataka': 'Karnataka',
+      'bengaluru': 'Karnataka',
+      'bangalore': 'Karnataka',
+      'tamil nadu': 'Tamil Nadu',
+      'chennai': 'Tamil Nadu',
+      'uttar pradesh': 'Uttar Pradesh',
+      'lucknow': 'Uttar Pradesh',
+      'noida': 'Uttar Pradesh',
+      'uttarakhand': 'Uttarakhand',
+      'haridwar': 'Uttarakhand',
+      'dehradun': 'Uttarakhand',
+      'rishikesh': 'Uttarakhand',
+      'gujarat': 'Gujarat',
+      'ahmedabad': 'Gujarat',
+      'rajasthan': 'Rajasthan',
+      'jaipur': 'Rajasthan',
+      'telangana': 'Telangana',
+      'hyderabad': 'Telangana',
+      'goa': 'Goa',
+      'odisha': 'Odisha',
+      'bhubaneswar': 'Odisha',
+      'bihar': 'Bihar',
+      'patna': 'Bihar',
+      'jharkhand': 'Jharkhand',
+      'ranchi': 'Jharkhand',
+      'assam': 'Assam',
+      'guwahati': 'Assam',
+    };
+    for (final entry in stateKeywords.entries) {
+      if (lowerFrom.contains(entry.key)) {
+        return entry.value;
+      }
+    }
+    return '';
   }
 
   Future<void> _loadAddons() async {
@@ -174,8 +238,17 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     final savedPhone = await AuthService.getUserPhone();
     final savedEmail = await AuthService.getUserEmail();
     final savedDialCode = await AuthService.getUserDialCode();
+    final prefs = await SharedPreferences.getInstance();
+    final savedState = prefs.getString('user_state') ?? '';
+    final savedPincode = prefs.getString('user_pincode') ?? '';
     if (mounted) {
       setState(() {
+        if (_stateController.text.trim().isEmpty && savedState.isNotEmpty) {
+          _stateController.text = savedState;
+        }
+        if (_pincodeController.text.trim().isEmpty && savedPincode.isNotEmpty) {
+          _pincodeController.text = savedPincode;
+        }
         if (savedDialCode != null && savedDialCode.trim().isNotEmpty) {
           _displayDialCode = savedDialCode.trim();
         }
@@ -321,6 +394,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     _emailController.dispose();
     _pickupLocationController.dispose();
     _dropLocationController.dispose();
+    _stateController.dispose();
+    _pincodeController.dispose();
     _phoneController.dispose();
     _couponController.dispose();
     super.dispose();
@@ -360,10 +435,16 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       return;
     }
 
-    // Auto-save user name for future bookings
+    // Auto-save user name, state, and pincode for future bookings
+    final prefs = await SharedPreferences.getInstance();
     if (_nameController.text.trim().isNotEmpty) {
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_name', _nameController.text.trim());
+    }
+    if (_stateController.text.trim().isNotEmpty) {
+      await prefs.setString('user_state', _stateController.text.trim());
+    }
+    if (_pincodeController.text.trim().isNotEmpty) {
+      await prefs.setString('user_pincode', _pincodeController.text.trim());
     }
 
     setState(() {
@@ -402,7 +483,14 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       airportDirection: widget.airportDirection,
       airportTerminal: widget.airportTerminal,
       rentalPackage: widget.rentalPackage,
-      state: 'West Bengal',
+      state:
+          _stateController.text.trim().isNotEmpty
+              ? _stateController.text.trim()
+              : 'West Bengal',
+      pincode:
+          _pincodeController.text.trim().isNotEmpty
+              ? _pincodeController.text.trim()
+              : null,
       pickupAddress: pickup,
       dropAddress: drop,
       fromCity: pickup.contains(',') ? pickup.split(',')[0].trim() : pickup,
@@ -412,15 +500,49 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       petFriendly: _includePet,
       petCount: _petCount,
       source: 'BroomBoom App',
-      addons: {
-        for (final addon in _addons)
-          addon.key:
-              addon.isPetAddon
-                  ? _includePet
-                  : (_selectedAddons[addon.key] == true),
-        'petAllowance': _includePet,
-        'petCount': _petCount,
-      },
+      addons: () {
+        final Map<String, dynamic> addonMap = {
+          'petAllowance': _includePet,
+          'petCount': _petCount,
+          'addonsTotal': _addonsTotal,
+        };
+        final List<Map<String, dynamic>> selectedItems = [];
+        for (final addon in _addons) {
+          final bool active = addon.isPetAddon
+              ? _includePet
+              : (_selectedAddons[addon.key] == true);
+          addonMap[addon.key] = active;
+          final lk = '${addon.key} ${addon.name}'.toLowerCase();
+          if (lk.contains('roof') || lk.contains('carrier') || lk.contains('luggage')) {
+            addonMap['roofCarrier'] = active;
+            if (active) addonMap['roofCarrierFee'] = addon.price;
+          } else if (lk.contains('lang')) {
+            addonMap['language'] = active;
+            if (active) addonMap['languageFee'] = addon.price;
+          } else if (lk.contains('vehicle') || lk.contains('car') || lk.contains('2022') || lk.contains('2023')) {
+            addonMap['newVehicle'] = active;
+            if (active) addonMap['newVehicleFee'] = addon.price;
+          } else if (lk.contains('sight')) {
+            addonMap['sightseeing'] = active;
+            if (active) addonMap['sightseeingFee'] = addon.price;
+          } else if (lk.contains('refund')) {
+            addonMap['refundable'] = active;
+            addonMap['refundableBooking'] = active;
+            if (active) addonMap['refundableFee'] = addon.price;
+          } else if (addon.isPetAddon && active) {
+            addonMap['petFee'] = addon.price * _petCount;
+          }
+          if (active) {
+            selectedItems.add({
+              'key': addon.key,
+              'name': addon.name,
+              'price': addon.isPetAddon ? (addon.price * _petCount) : addon.price,
+            });
+          }
+        }
+        addonMap['selectedAddonItems'] = selectedItems;
+        return addonMap;
+      }(),
       pickupLat: widget.fromLat?.toString(),
       pickupLng: widget.fromLng?.toString(),
       dropLat: widget.toLat?.toString(),
@@ -452,6 +574,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       fare: _finalPrice,
       advance: advanceAmount,
       dueFare: dueAmount,
+      addonAmount: _addonsTotal,
       status: 'Pending',
     );
 
@@ -530,6 +653,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
       // 3. OPEN CASHFREE
       await PaymentService.openCashfreeCheckout(
+        orderId: orderRes.orderId ?? createdBooking.bookingId ?? '',
         paymentSessionId: orderRes.paymentSessionId!,
         env: orderRes.environment ?? 'sandbox',
       );
@@ -927,6 +1051,25 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           _buildTextField('Pickup Location', _pickupLocationController),
           const SizedBox(height: 8),
           _buildTextField('Drop Location', _dropLocationController),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: _buildTextField('State', _stateController),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: _buildTextField(
+                  'Pin Code',
+                  _pincodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -940,7 +1083,12 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     );
   }
 
-  Widget _buildTextField(String hint, TextEditingController controller) {
+  Widget _buildTextField(
+    String hint,
+    TextEditingController controller, {
+    TextInputType? keyboardType,
+    int? maxLength,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: BoxDecoration(
@@ -950,6 +1098,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       ),
       child: TextField(
         controller: controller,
+        keyboardType: keyboardType,
+        maxLength: maxLength,
         style: GoogleFonts.outfit(
           color: kInk,
           fontWeight: FontWeight.w500,
@@ -957,6 +1107,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         ),
         decoration: InputDecoration(
           border: InputBorder.none,
+          counterText: '',
           hintText: hint,
           hintStyle: GoogleFonts.outfit(
             color: kInkSoft.withValues(alpha: 0.6),

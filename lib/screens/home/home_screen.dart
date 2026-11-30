@@ -229,17 +229,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: 44,
                     height: 44,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      decoration: BoxDecoration(
-                        gradient: kPrimaryGradient,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        _getAppBarIcon(),
-                        color: kInk,
-                        size: 22,
-                      ),
-                    ),
+                    errorBuilder:
+                        (context, error, stackTrace) => Container(
+                          decoration: BoxDecoration(
+                            gradient: kPrimaryGradient,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(_getAppBarIcon(), color: kInk, size: 22),
+                        ),
                   ),
                 ),
               ),
@@ -304,7 +301,82 @@ class _HomeScreenState extends State<HomeScreen> {
               _CircleIconButton(
                 icon: Icons.notifications_none_rounded,
                 onTap: () {
-                  // TODO: open notifications
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (sheetContext) => Container(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: kCardBg,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(24),
+                        ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 10),
+                            Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: kInputBorder,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Notifications',
+                                      style: GoogleFonts.outfit(
+                                        color: kInk,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Close notifications',
+                                    onPressed: () => Navigator.pop(sheetContext),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(20, 24, 20, 32),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.notifications_off_outlined,
+                                    color: kInkSoft,
+                                    size: 44,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'You have no notifications',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: kInkSoft,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
                 },
                 showDot: true,
               ),
@@ -338,7 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
         return AirportBookingCard(phoneNumber: widget.phoneNumber);
       default:
         return BookingCard(
-          key: ValueKey('booking_card_${_selectedNavIndex}_${_isOneWay}_${_prefilledFrom}_${_prefilledTo}_${_prefilledStartDate}'),
+          key: ValueKey(
+            'booking_card_$_selectedNavIndex$_isOneWay$_prefilledFrom$_prefilledTo$_prefilledStartDate',
+          ),
           isOneWay: _isOneWay,
           onToggle: (val) => setState(() => _isOneWay = val),
           phoneNumber: widget.phoneNumber,

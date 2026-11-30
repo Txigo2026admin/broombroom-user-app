@@ -93,9 +93,16 @@ class PaymentService {
         if (kIsWeb) {
           try {
             final origin = Uri.base.origin;
-            effectiveReturnUrl = '$origin/?booking_id=$bookingId';
+
+            if (origin.startsWith('https://')) {
+              effectiveReturnUrl = '$origin/?booking_id=$bookingId';
+            } else {
+              effectiveReturnUrl =
+                  'https://www.broomboomcabs.com/?booking_id=$bookingId';
+            }
           } catch (_) {
-            effectiveReturnUrl = null;
+            effectiveReturnUrl =
+                'https://www.broomboomcabs.com/?booking_id=$bookingId';
           }
         }
       }
@@ -202,13 +209,14 @@ class PaymentService {
     return lastResult;
   }
 
-  /// Opens Cashfree Checkout (modal on web, fallback if other platform)
+  /// Opens Cashfree Checkout (modal on web, native SDK on Android, URL on iOS)
   static Future<String> openCashfreeCheckout({
+    String orderId = '',
     required String paymentSessionId,
     String env = 'sandbox',
   }) async {
     try {
-      return await pg_helper.launchCashfree(paymentSessionId, env, '');
+      return await pg_helper.launchCashfree(orderId, paymentSessionId, env);
     } catch (e) {
       if (kDebugMode) {
         print('Error launching Cashfree: $e');
