@@ -78,7 +78,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   late TextEditingController _pincodeController;
   late TextEditingController _phoneController;
   String _displayDialCode = '+91';
-  late int _selectedPaymentPercent;
 
   // Dynamic Add-on States (loaded from Admin /api/addons)
   List<AddonItem> _addons = List<AddonItem>.from(AddonService.defaultAddons);
@@ -125,7 +124,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedPaymentPercent = _advancePercentage;
+    _payFullAmount = false;
     String displayPhone = widget.phoneNumber;
     if (displayPhone.startsWith('+91')) {
       displayPhone = displayPhone.substring(3);
@@ -381,41 +380,62 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
   double get _finalPrice => (_basePrice + _addonsTotal) - _discount;
 
+  bool get _isFixedAdvance {
+    final advType =
+        (widget.pricingDetails?['advanceType'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+    return advType == 'fixed';
+  }
+
+  double get _fixedAdvanceAmount {
+    final raw =
+        widget.pricingDetails?['advanceAmount'] ??
+        widget.pricingDetails?['advance'] ??
+        widget.pricingDetails?['advanceValue'];
+    if (raw is num && raw > 0) return raw.toDouble();
+    final parsed = double.tryParse(raw?.toString() ?? '');
+    if (parsed != null && parsed > 0) return parsed;
+    return 500.0;
+  }
+
   int get _advancePercentage {
     final advVal =
         widget.pricingDetails?['advanceValue'] ??
         widget.pricingDetails?['advancePercentage'] ??
         widget.pricingDetails?['advancePct'];
     if (advVal is num && advVal > 0) return advVal.toInt();
+    final parsed = int.tryParse(advVal?.toString() ?? '');
+    if (parsed != null && parsed > 0) return parsed;
     return 20;
   }
 
-  double get _payableAmount {
-    // Book at ₹0: Pay only selected add-ons now
-    if (_selectedPaymentPercent == 0) {
-      return _addonsTotal;
-    }
+  bool _payFullAmount = false;
 
-    // Pay 100% of the complete booking fare
-    if (_selectedPaymentPercent == 100) {
-      return _finalPrice;
-    }
-
-    // Discount applies to base fare only
+  double get _advancePayableAmount {
     final double discountedBaseFare = (_basePrice - _discount).clamp(
       0.0,
       double.infinity,
     );
-
-    // Calculate advance on base fare
     final double baseFareAdvance =
-        discountedBaseFare * (_selectedPaymentPercent / 100.0);
-
-    // Add 100% of add-ons
+        _isFixedAdvance
+            ? _fixedAdvanceAmount.clamp(0.0, discountedBaseFare)
+            : discountedBaseFare * (_advancePercentage / 100.0);
     return baseFareAdvance + _addonsTotal;
   }
 
-  bool _isCreatingBooking = false;
+  double get _payableAmount {
+    if (_payFullAmount) {
+      return _finalPrice;
+    }
+    return _advancePayableAmount;
+  }
+
+  // Tracks WHICH pay button is currently processing: 'advance', 'full' or null.
+  // Using a single nullable value ensures only the tapped button shows a loader
+  // and the other button stays idle (but disabled).
+  String? _processingPayment;
 
   @override
   void dispose() {
@@ -430,7 +450,10 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     super.dispose();
   }
 
-  Future<void> _handleConfirmBooking() async {
+  Future<void> _handleConfirmBooking({bool payFull = false}) async {
+    // Prevent double taps while a payment flow is already running.
+    if (_processingPayment != null) return;
+
     final String pickup =
         _pickupLocationController.text.trim().isNotEmpty
             ? _pickupLocationController.text.trim()
@@ -477,7 +500,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     }
 
     setState(() {
-      _isCreatingBooking = true;
+      _payFullAmount = payFull;
+      // Only the tapped button will show a loader
+      _processingPayment = payFull ? 'full' : 'advance';
     });
 
     final double advanceAmount = _payableAmount;
@@ -622,7 +647,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
       if (createdBooking == null) {
         setState(() {
-          _isCreatingBooking = false;
+          _processingPayment = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -636,7 +661,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       // If "Book at ₹0" was chosen:
       if (advanceAmount <= 0) {
         setState(() {
-          _isCreatingBooking = false;
+          _processingPayment = null;
         });
         Navigator.pushReplacement(
           context,
@@ -662,7 +687,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
       if (!orderRes.success || orderRes.paymentSessionId == null) {
         setState(() {
-          _isCreatingBooking = false;
+          _processingPayment = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -708,7 +733,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       if (!mounted) return;
 
       setState(() {
-        _isCreatingBooking = false;
+        _processingPayment = null;
       });
 
       if (statusRes.paymentStatus == 'SUCCESS') {
@@ -745,7 +770,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _isCreatingBooking = false;
+          _processingPayment = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1836,6 +1861,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   }
 
   Widget _buildBottomPaymentBar() {
+    final bool isProcessing = _processingPayment != null;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -1901,61 +1928,37 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              _buildPayOption('Book at ₹0', percent: 0),
-              const SizedBox(width: 4),
-              _buildPayOption(
-                'Pay $_advancePercentage%',
-                percent: _advancePercentage,
-              ),
-              const SizedBox(width: 4),
-              _buildPayOption('Pay 100%', percent: 100),
-              const SizedBox(width: 8),
+              // LEFT → Advance (fixed ₹ or % set by admin)
               Expanded(
-                child: GestureDetector(
-                  onTap: _isCreatingBooking ? null : _handleConfirmBooking,
-                  child: Container(
-                    height: 44,
-                    decoration: BoxDecoration(
-                      gradient: kPrimaryGradient,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: kButtonShadow(),
-                    ),
-                    child:
-                        _isCreatingBooking
-                            ? const Center(
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  color: kInk,
-                                  strokeWidth: 2.2,
-                                ),
-                              ),
-                            )
-                            : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  _selectedPaymentPercent == 0
-                                      ? 'Book Now'
-                                      : 'Pay Now',
-                                  style: GoogleFonts.outfit(
-                                    color: kInk,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                                Text(
-                                  '₹ ${_payableAmount.toStringAsFixed(0)}',
-                                  style: GoogleFonts.outfit(
-                                    color: kInk,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                  ),
+                child: _buildPayButton(
+                  label: 'Pay Advance',
+                  subtitle:
+                      _isFixedAdvance
+                          ? '₹ ${_advancePayableAmount.toStringAsFixed(0)}'
+                          : '$_advancePercentage% • ₹ ${_advancePayableAmount.toStringAsFixed(0)}',
+                  isPrimary: false,
+                  // Only THIS button shows a loader when the user tapped it
+                  isLoading: _processingPayment == 'advance',
+                  // Both buttons are disabled while any payment is in progress
+                  onTap:
+                      isProcessing
+                          ? null
+                          : () => _handleConfirmBooking(payFull: false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // RIGHT → Full amount
+              Expanded(
+                child: _buildPayButton(
+                  label: 'Pay Full Amount',
+                  subtitle: '₹ ${_finalPrice.toStringAsFixed(0)}',
+                  isPrimary: true,
+                  // Only THIS button shows a loader when the user tapped it
+                  isLoading: _processingPayment == 'full',
+                  onTap:
+                      isProcessing
+                          ? null
+                          : () => _handleConfirmBooking(payFull: true),
                 ),
               ),
             ],
@@ -1965,42 +1968,71 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     );
   }
 
-  Widget _buildPayOption(String label, {required int percent}) {
-    final bool isSelected = _selectedPaymentPercent == percent;
+  Widget _buildPayButton({
+    required String label,
+    required String subtitle,
+    required bool isPrimary,
+    required bool isLoading,
+    required VoidCallback? onTap,
+  }) {
+    final bool isDisabled = onTap == null;
+
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedPaymentPercent = percent;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          gradient:
-              isSelected
-                  ? const LinearGradient(colors: [Color(0xFFFFD54F), kAmber])
-                  : null,
-          color: isSelected ? null : kInputBg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: isSelected ? kAmberDeep : kInputBorder),
-          boxShadow:
-              isSelected
-                  ? [
-                    BoxShadow(
-                      color: kAmber.withValues(alpha: 0.25),
-                      blurRadius: 5,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                  : [],
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.outfit(
-            fontSize: 10.5,
-            fontWeight: FontWeight.bold,
-            color: isSelected ? kInk : kInkSoft,
+      onTap: onTap,
+      child: Opacity(
+        // Dim only the OTHER (idle) button while one of them is loading
+        opacity: isDisabled && !isLoading ? 0.55 : 1.0,
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            gradient: isPrimary ? kPrimaryGradient : null,
+            color: isPrimary ? null : kInputBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: isPrimary ? kAmberDeep : kInputBorder),
+            boxShadow: isPrimary ? kButtonShadow() : [],
           ),
+          child:
+              isLoading
+                  ? const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        color: kInk,
+                        strokeWidth: 2.2,
+                      ),
+                    ),
+                  )
+                  : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          style: GoogleFonts.outfit(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: kInk,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          style: GoogleFonts.outfit(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isPrimary ? kInk : kInkSoft,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
         ),
       ),
     );
