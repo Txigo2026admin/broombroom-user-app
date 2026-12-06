@@ -4,12 +4,12 @@ import 'api_service.dart';
 
 class CarService {
   static final List<CarCategory> _fallbackCategories = [
-    CarCategory(id: 'cat-sedan', name: 'Sedan', displayName: 'Sedan', seater: 4, baseFare: 50, perKmRate: 15, status: 'Active'),
+    CarCategory(id: 'cat-sedan', name: 'Sedan', displayName: 'Sedan (Dzire, Etios)', seater: 4, baseFare: 50, perKmRate: 15, status: 'Active'),
     CarCategory(id: 'cat-suv', name: 'SUV', displayName: 'SUV', seater: 6, baseFare: 80, perKmRate: 19, status: 'Active'),
     CarCategory(id: 'cat-suvplus', name: 'SUV+', displayName: 'SUV+', seater: 7, baseFare: 100, perKmRate: 23, status: 'Active'),
     CarCategory(id: 'cat-traveller13', name: '13 Seater Traveller', displayName: '13 Seater Traveller', seater: 13, baseFare: 150, perKmRate: 35, status: 'Active'),
-    CarCategory(id: 'cat-traveller17', name: '17 Seater Urbania', displayName: '17 Seater Urbania', seater: 17, baseFare: 180, perKmRate: 40, status: 'Active'),
-    CarCategory(id: 'cat-traveller24', name: '24 Seater Urbania', displayName: '24 Seater Urbania', seater: 24, baseFare: 220, perKmRate: 45, status: 'Active'),
+    CarCategory(id: 'cat-traveller17', name: '17 Seater Traveller', displayName: '17 Seater Traveller', seater: 17, baseFare: 180, perKmRate: 40, status: 'Active'),
+    CarCategory(id: 'cat-traveller24', name: '24 Seater Traveller', displayName: '24 Seater Traveller', seater: 24, baseFare: 220, perKmRate: 45, status: 'Active'),
   ];
 
   static Future<List<CarCategory>> getCarCategories() async {
@@ -19,11 +19,28 @@ class CarService {
         List<dynamic> data = jsonDecode(response.body);
         final list = data.map((item) {
           final cat = CarCategory.fromJson(item);
-          if (cat.seater == 25 || cat.name.contains('25') || cat.displayName.contains('25')) {
+          if (cat.name.trim().toLowerCase() == 'sedan' ||
+              cat.displayName.trim().toLowerCase() == 'sedan') {
             return CarCategory(
               id: cat.id,
-              name: cat.name.replaceAll('25', '24').replaceAll('Traveller', 'Urbania'),
-              displayName: cat.displayName.replaceAll('25', '24').replaceAll('Traveller', 'Urbania'),
+              name: cat.name,
+              displayName: 'Sedan (Dzire, Etios)',
+              seater: cat.seater,
+              baseFare: cat.baseFare,
+              perKmRate: cat.perKmRate,
+              status: cat.status,
+            );
+          }
+          if (cat.seater == 25 ||
+              cat.seater == 24 ||
+              cat.name.contains('25') ||
+              cat.displayName.contains('25') ||
+              cat.name.contains('24') ||
+              cat.displayName.contains('24')) {
+            return CarCategory(
+              id: cat.id,
+              name: cat.name.replaceAll('25', '24').replaceAll('Urbania', 'Traveller'),
+              displayName: cat.displayName.replaceAll('25', '24').replaceAll('Urbania', 'Traveller'),
               seater: 24,
               baseFare: cat.baseFare,
               perKmRate: cat.perKmRate,
@@ -33,8 +50,8 @@ class CarService {
           if (cat.seater == 17 || cat.name.contains('17') || cat.displayName.contains('17')) {
             return CarCategory(
               id: cat.id,
-              name: cat.name.replaceAll('Traveller', 'Urbania'),
-              displayName: cat.displayName.replaceAll('Traveller', 'Urbania'),
+              name: cat.name.replaceAll('Urbania', 'Traveller'),
+              displayName: cat.displayName.replaceAll('Urbania', 'Traveller'),
               seater: 17,
               baseFare: cat.baseFare,
               perKmRate: cat.perKmRate,
@@ -113,5 +130,67 @@ class CarService {
       print('Error calculating price: $e');
       return {};
     }
+  }
+
+  static const List<Map<String, dynamic>> defaultRentalPackages = [
+    {'time': '5 hrs', 'dist': '50 kms', 'hours': 5, 'kms': 50},
+    {'time': '8 hrs', 'dist': '80 kms', 'hours': 8, 'kms': 80},
+    {'time': '10 hrs', 'dist': '100 kms', 'hours': 10, 'kms': 100},
+    {'time': '12 hrs', 'dist': '120 kms', 'hours': 12, 'kms': 120},
+  ];
+
+  /// Fetches active rental packages configured in Admin via GET /api/pricing-rules/rental
+  static Future<List<Map<String, dynamic>>> getRentalPackages() async {
+    try {
+      final response = await ApiService.get('/pricing-rules/rental');
+      if (response.statusCode == 200) {
+        final dynamic decoded = jsonDecode(response.body);
+        List<dynamic> rawList = [];
+        if (decoded is List) {
+          rawList = decoded;
+        } else if (decoded is Map<String, dynamic>) {
+          if (decoded['rules'] is List) {
+            rawList = decoded['rules'] as List;
+          } else if (decoded['data'] is List) {
+            rawList = decoded['data'] as List;
+          } else if (decoded['packages'] is List) {
+            rawList = decoded['packages'] as List;
+          }
+        }
+
+        final Map<String, Map<String, dynamic>> unique = {};
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final status = (item['status'] ?? 'Active').toString().toLowerCase();
+          if (status == 'inactive' || status == 'disabled') continue;
+
+          final int hours =
+              int.tryParse(item['packageHours']?.toString() ?? '') ?? 0;
+          final int kms =
+              int.tryParse(item['includedKms']?.toString() ?? '') ?? 0;
+          if (hours <= 0 || kms <= 0) continue;
+
+          final key = '${hours}_$kms';
+          unique.putIfAbsent(key, () => {
+            'time': '$hours hrs',
+            'dist': '$kms kms',
+            'hours': hours,
+            'kms': kms,
+          });
+        }
+
+        if (unique.isNotEmpty) {
+          final result = unique.values.toList();
+          result.sort((a, b) {
+            final cmp = (a['hours'] as int).compareTo(b['hours'] as int);
+            return cmp != 0 ? cmp : (a['kms'] as int).compareTo(b['kms'] as int);
+          });
+          return result;
+        }
+      }
+    } catch (e) {
+      print('Error fetching rental packages: $e');
+    }
+    return List<Map<String, dynamic>>.from(defaultRentalPackages);
   }
 }

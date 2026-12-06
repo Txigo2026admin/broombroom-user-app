@@ -8,6 +8,7 @@ import 'cab_selection_screen.dart';
 import '../../widgets/city_autocomplete_field.dart';
 import '../../theme/app_theme.dart';
 import '../../data/services/booking_service.dart';
+import '../../data/services/car_service.dart';
 
 class PetCabScreen extends StatefulWidget {
   final String phoneNumber;
@@ -49,12 +50,20 @@ class _PetCabScreenState extends State<PetCabScreen> {
 
   // Rental Package
   int _selectedPackageIndex = 1; // 8 hrs / 80 kms default
-  final List<Map<String, dynamic>> _rentalPackages = [
-    {'time': '5 hrs', 'dist': '50 kms', 'hours': 5, 'kms': 50},
-    {'time': '8 hrs', 'dist': '80 kms', 'hours': 8, 'kms': 80},
-    {'time': '10 hrs', 'dist': '100 kms', 'hours': 10, 'kms': 100},
-    {'time': '12 hrs', 'dist': '120 kms', 'hours': 12, 'kms': 120},
-  ];
+  List<Map<String, dynamic>> _rentalPackages = List<Map<String, dynamic>>.from(
+    CarService.defaultRentalPackages,
+  );
+
+  Future<void> _loadRentalPackages() async {
+    final fetched = await CarService.getRentalPackages();
+    if (!mounted) return;
+    setState(() {
+      _rentalPackages = fetched;
+      if (_selectedPackageIndex >= _rentalPackages.length) {
+        _selectedPackageIndex = 0;
+      }
+    });
+  }
 
   // Airport transfer direction
   bool _isAirportPickup = true;
@@ -114,6 +123,7 @@ class _PetCabScreenState extends State<PetCabScreen> {
 
     endDate = DateFormat('dd-MM-yyyy').format(endDt);
     endTime = DateFormat('hh:mm a').format(endDt);
+    _loadRentalPackages();
   }
 
   @override

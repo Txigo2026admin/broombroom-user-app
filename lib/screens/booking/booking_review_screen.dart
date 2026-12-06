@@ -1680,7 +1680,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           lowerName.contains('innova') ||
           lowerName.contains('ertiga')) {
         perKmVal = 18;
-      } else if (lowerName.contains('tempo') || lowerName.contains('urbania')) {
+      } else if (lowerName.contains('tempo') ||
+          lowerName.contains('traveller') ||
+          lowerName.contains('urbania')) {
         perKmVal = 26;
       } else {
         perKmVal = 12;
@@ -1814,7 +1816,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           ),
           _buildInclusionPoint(
             Icons.timer_outlined,
-            'Waiting charges (after 60 mins of pickup time): ₹${(widget.pricingDetails?['waitingChargePerHour'] ?? widget.pricingDetails?['waitingCharge'] ?? 150).toInt()}/hour',
+            'Waiting charges (after ${(widget.pricingDetails?['waitingFreeMins'] as num?)?.toInt() ?? 60} mins of pickup time): ₹${(widget.pricingDetails?['waitingChargePerHour'] ?? widget.pricingDetails?['waitingCharge'] ?? 150).toInt()}/hour',
             false,
           ),
           _buildInclusionPoint(

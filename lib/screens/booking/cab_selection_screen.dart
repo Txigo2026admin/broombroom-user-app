@@ -732,7 +732,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  car.displayName,
+                                  car.name.isNotEmpty ? car.name : car.displayName,
                                   style: GoogleFonts.outfit(
                                     fontSize: 10,
                                     fontWeight:
@@ -869,14 +869,18 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      car.displayName,
-                      style: GoogleFonts.outfit(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: kInk,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        car.displayName,
+                        maxLines: 1,
+                        style: GoogleFonts.outfit(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: kInk,
+                        ),
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -1074,7 +1078,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                   _getDefaultPerKmRate(car.name, dispRate).toInt();
               return _buildKmsIncludedItem(
                 'Total kms: $kmVal kms',
-                '| Fare rate: ',
+                '| Extra km rate: ',
                 '₹$rateVal/km',
               );
             },
@@ -1540,6 +1544,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                   details?['waitingCharge'] as num?)
               ?.toInt() ??
           150;
+      final waitingFreeMins =
+          (details?['waitingFreeMins'] as num?)?.toInt() ?? 60;
       final nightAllowance =
           (details?['nightAllowance'] as num?)?.toInt() ?? 250;
       final activeTier =
@@ -1581,7 +1587,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             ),
             _buildTabDetailItem(
               Icons.timer_outlined,
-              'Waiting charges (after 60 mins of pickup time): ₹$waitingCharge/hour',
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
             ),
             _buildTabDetailItem(
               Icons.nightlight_round,
@@ -1610,7 +1616,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             ),
             _buildTabDetailItem(
               Icons.timer_outlined,
-              'Waiting charges (after 60 mins of pickup time): ₹$waitingCharge/hour',
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
             ),
             _buildTabDetailItem(
               Icons.nightlight_round,
@@ -1637,6 +1643,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         (details?['waitingChargePerHour'] ?? details?['waitingCharge'] as num?)
             ?.toInt() ??
         150;
+    final waitingFreeMins =
+        (details?['waitingFreeMins'] as num?)?.toInt() ?? 60;
     final nightAllowance = (details?['nightAllowance'] as num?)?.toInt() ?? 250;
 
     switch (_tabController.index) {
@@ -1685,7 +1693,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           _buildTabDetailItem(Icons.local_parking_rounded, 'Parking Charges'),
           _buildTabDetailItem(
             Icons.timer_outlined,
-            'Waiting charges (after 60 mins of pickup time): ₹$waitingCharge/hour',
+            'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
           ),
           _buildTabDetailItem(
             Icons.nightlight_round,
@@ -1703,7 +1711,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           return [
             _buildTabDetailItem(
               Icons.timer_outlined,
-              'Waiting charges (after 60 mins of pickup time): ₹$waitingCharge/hour',
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
             ),
             _buildTabDetailItem(
               Icons.nightlight_round,
@@ -1718,7 +1726,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           ),
           _buildTabDetailItem(
             Icons.timer_outlined,
-            'Waiting charges (after 60 mins of pickup time): ₹$waitingCharge/hour',
+            'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
           ),
           _buildTabDetailItem(
             Icons.nightlight_round,

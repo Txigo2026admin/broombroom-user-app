@@ -6,6 +6,7 @@ import '../../../widgets/city_autocomplete_field.dart';
 import '../../booking/cab_selection_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/services/booking_service.dart';
+import '../../../data/services/car_service.dart';
 
 class LocalBookingCard extends StatefulWidget {
   final String? phoneNumber;
@@ -46,14 +47,23 @@ class _LocalBookingCardState extends State<LocalBookingCard> {
     final startDt = _getInitialStartTime();
     startDate = DateFormat('dd-MM-yyyy').format(startDt);
     startTime = DateFormat('hh:mm a').format(startDt);
+    _loadRentalPackages();
   }
 
-  final List<Map<String, dynamic>> packages = [
-    {'time': '5 hrs', 'dist': '50 kms', 'hours': 5, 'kms': 50},
-    {'time': '8 hrs', 'dist': '80 kms', 'hours': 8, 'kms': 80},
-    {'time': '10 hrs', 'dist': '100 kms', 'hours': 10, 'kms': 100},
-    {'time': '12 hrs', 'dist': '120 kms', 'hours': 12, 'kms': 120},
-  ];
+  List<Map<String, dynamic>> packages = List<Map<String, dynamic>>.from(
+    CarService.defaultRentalPackages,
+  );
+
+  Future<void> _loadRentalPackages() async {
+    final fetched = await CarService.getRentalPackages();
+    if (!mounted) return;
+    setState(() {
+      packages = fetched;
+      if (selectedPackageIndex >= packages.length) {
+        selectedPackageIndex = 0;
+      }
+    });
+  }
 
   void _navigateToCabs() {
     if (_cityController.text.trim().isEmpty) {
