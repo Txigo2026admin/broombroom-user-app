@@ -355,6 +355,7 @@ class _PackageBookingDialogState extends State<PackageBookingDialog> {
       returnDate: endDate,
       returnTime: endTime,
       rentalPackage: '${widget.packageName} - $selectedDham',
+      source: 'BroomBoom App (Package Dialog - ${widget.packageName})',
     );
 
     // 2. Dismiss dialog and redirect to search bar

@@ -45,6 +45,7 @@ class _CityAutocompleteFieldState extends State<CityAutocompleteField> {
   Timer? _debounce;
   bool _isLoading = false;
   bool _isInteractingWithOverlay = false;
+  int _searchSeq = 0;
 
   @override
   void initState() {
@@ -83,9 +84,10 @@ class _CityAutocompleteFieldState extends State<CityAutocompleteField> {
 
   void _updateSuggestions(String query) {
     if (_debounce?.isActive ?? false) _debounce?.cancel();
+    final seq = ++_searchSeq;
     final clean = query.trim();
     if (clean.isEmpty) {
-      if (mounted) {
+      if (mounted && (_suggestions.isNotEmpty || _isLoading)) {
         setState(() {
           _suggestions = [];
           _isLoading = false;
@@ -95,32 +97,69 @@ class _CityAutocompleteFieldState extends State<CityAutocompleteField> {
       return;
     }
 
-    if (mounted) setState(() => _isLoading = true);
+    // 1. Instant 0ms cached results
+    final cached = LocationService.getCachedSuggestions(clean);
+    if (cached != null) {
+      _suggestions = cached;
+      if (mounted && _isLoading) {
+        setState(() => _isLoading = false);
+      }
+      if (_suggestions.isNotEmpty && _effectiveFocusNode.hasFocus) {
+        _showOrRefreshOverlay();
+      } else {
+        _hideOverlay();
+      }
+      return;
+    }
 
-    _debounce = Timer(const Duration(milliseconds: 250), () async {
+    // 2. Show instant local city matches immediately while typing
+    final local = LocationService.getLocalSuggestions(clean);
+    if (local.isNotEmpty) {
+      _suggestions = local;
+      if (_effectiveFocusNode.hasFocus) {
+        _showOrRefreshOverlay();
+      }
+    }
+
+    // For 1-character queries, local matches are sufficient (avoid redundant API calls)
+    if (clean.length < 2) {
+      if (mounted && _isLoading) {
+        setState(() => _isLoading = false);
+      }
+      if (local.isEmpty) _hideOverlay();
+      return;
+    }
+
+    if (mounted && !_isLoading) setState(() => _isLoading = true);
+
+    _debounce = Timer(const Duration(milliseconds: 180), () async {
       try {
         final results = await LocationService.searchCities(clean);
+        if (!mounted || seq != _searchSeq) return;
 
-        if (mounted) {
-          setState(() {
-            _suggestions = results;
-            _isLoading = false;
-          });
+        setState(() {
+          _suggestions = results.isNotEmpty ? results : local;
+          _isLoading = false;
+        });
 
-          if (_suggestions.isNotEmpty && _effectiveFocusNode.hasFocus) {
-            _showOverlay();
-          } else {
-            _hideOverlay();
-          }
+        if (_suggestions.isNotEmpty && _effectiveFocusNode.hasFocus) {
+          _showOrRefreshOverlay();
+        } else {
+          _hideOverlay();
         }
       } catch (_) {
-        if (mounted) setState(() => _isLoading = false);
+        if (mounted && seq == _searchSeq && _isLoading) {
+          setState(() => _isLoading = false);
+        }
       }
     });
   }
 
-  void _showOverlay() {
-    _hideOverlay();
+  void _showOrRefreshOverlay() {
+    if (_overlayEntry != null) {
+      _overlayEntry!.markNeedsBuild();
+      return;
+    }
     _overlayEntry = _createOverlayEntry();
     Overlay.of(context).insert(_overlayEntry!);
   }
@@ -440,7 +479,7 @@ class _CityAutocompleteFieldState extends State<CityAutocompleteField> {
     return CompositedTransformTarget(
       link: _layerLink,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 120),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: kInputBg,

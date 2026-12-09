@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'date_time_picker.dart';
 import '../../../widgets/city_autocomplete_field.dart';
 import '../../booking/cab_selection_screen.dart';
+import 'experience_review_card.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/services/booking_service.dart';
 import '../../../data/services/car_service.dart';
@@ -88,6 +89,7 @@ class _LocalBookingCardState extends State<LocalBookingCard> {
       pickupLat: _cityLat?.toString(),
       pickupLng: _cityLng?.toString(),
       customerMobile: widget.phoneNumber,
+      source: 'BroomBoom App (Local Rental Search)',
     );
 
     Navigator.push(
@@ -108,7 +110,11 @@ class _LocalBookingCardState extends State<LocalBookingCard> {
               phoneNumber: widget.phoneNumber ?? '919243424225',
             ),
       ),
-    );
+    ).then((_) {
+      if (mounted) {
+        ExperienceReviewCard.checkAndShowPopup(context);
+      }
+    });
   }
 
   @override

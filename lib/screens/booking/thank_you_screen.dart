@@ -304,7 +304,10 @@ class ThankYouScreen extends StatelessWidget {
                           MaterialPageRoute(
                             builder:
                                 (context) =>
-                                    HomeScreen(phoneNumber: phoneNumber),
+                                HomeScreen(
+                                  phoneNumber: phoneNumber,
+                                  showReviewOnInit: true,
+                                ),
                           ),
                           (route) => false,
                         );

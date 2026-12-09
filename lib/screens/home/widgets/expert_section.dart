@@ -79,11 +79,15 @@ class ExpertSection extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 onTap: () async {
-                  final launched = await UrlLauncherHelper.openUrl('tel:8240765499');
+                  final launched = await UrlLauncherHelper.openUrl(
+                    'tel:8100451970',
+                  );
                   if (!launched && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Call our 24x7 Travel Expert: 8240765499'),
+                        content: Text(
+                          'Call our 24x7 Travel Expert: 8100451970',
+                        ),
                       ),
                     );
                   }

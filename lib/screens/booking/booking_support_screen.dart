@@ -34,7 +34,7 @@ class BookingSupportScreen extends StatefulWidget {
 
 class _BookingSupportScreenState extends State<BookingSupportScreen> {
   String _supportEmail = 'support@broomboomcabs.com';
-  String _supportPhone = '+91 8240765499';
+  String _supportPhone = '+91 8100451970';
   String _searchQuery = '';
   int _selectedCategoryIndex = 0;
 

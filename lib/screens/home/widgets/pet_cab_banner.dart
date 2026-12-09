@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../booking/pet_cab_screen.dart';
+import 'experience_review_card.dart';
 import '../../../theme/app_theme.dart';
 
 class PetCabBanner extends StatelessWidget {
@@ -16,7 +17,11 @@ class PetCabBanner extends StatelessWidget {
           MaterialPageRoute(
             builder: (context) => PetCabScreen(phoneNumber: phoneNumber),
           ),
-        );
+        ).then((_) {
+          if (context.mounted) {
+            ExperienceReviewCard.checkAndShowPopup(context);
+          }
+        });
       },
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

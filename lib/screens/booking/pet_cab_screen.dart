@@ -164,6 +164,7 @@ class _PetCabScreenState extends State<PetCabScreen> {
         petCount: 1,
         addons: {'petAllowance': true, 'petCount': 1, 'petType': _selectedPet},
         customerMobile: widget.phoneNumber,
+        source: 'BroomBoom App (Pet Cab - Local Rental)',
       );
 
       Navigator.push(
@@ -213,6 +214,10 @@ class _PetCabScreenState extends State<PetCabScreen> {
         petCount: 1,
         addons: {'petAllowance': true, 'petCount': 1, 'petType': _selectedPet},
         customerMobile: widget.phoneNumber,
+        source:
+            _isAirportPickup
+                ? 'BroomBoom App (Pet Cab - Airport Pickup)'
+                : 'BroomBoom App (Pet Cab - Airport Drop)',
       );
 
       Navigator.push(
@@ -263,6 +268,10 @@ class _PetCabScreenState extends State<PetCabScreen> {
         petCount: 1,
         addons: {'petAllowance': true, 'petCount': 1, 'petType': _selectedPet},
         customerMobile: widget.phoneNumber,
+        source:
+            _selectedServiceIndex == 0
+                ? 'BroomBoom App (Pet Cab - One Way)'
+                : 'BroomBoom App (Pet Cab - Round Trip)',
       );
 
       Navigator.push(

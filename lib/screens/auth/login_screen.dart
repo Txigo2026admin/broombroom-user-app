@@ -185,12 +185,6 @@ class _LoginScreenState extends State<LoginScreen>
   String? _resolveOptionalInternationalPhone() {
     final digits = _phoneController.text.trim();
     if (digits.isEmpty) return '';
-    if (digits.length < 6 || digits.length > 15) {
-      _showSnack(
-        'Please enter a valid mobile number (6 to 15 digits) or leave it blank.',
-      );
-      return null;
-    }
     return '+${_selectedCountry.phoneCode}$digits';
   }
 

@@ -110,6 +110,7 @@ class BookingService {
     String? customerName,
     String? customerMobile,
     String? customerEmail,
+    String? source,
     String? pickupLat,
     String? pickupLng,
     String? dropLat,
@@ -180,7 +181,10 @@ class BookingService {
         'customerName': name,
         if (phone != null && phone.isNotEmpty) 'customerMobile': phone,
         if (email != null && email.isNotEmpty) 'customerEmail': email,
-        'source': 'BroomBoom App (Search Bar)',
+        'source':
+            (source != null && source.trim().isNotEmpty)
+                ? source.trim()
+                : 'BroomBoom App (Search Bar)',
         'rawSearchParams': {
           'vehicleCategory': vehicleCategory,
           'seater': seater,

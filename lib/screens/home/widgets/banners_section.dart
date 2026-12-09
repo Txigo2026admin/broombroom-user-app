@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 // import 'package_booking_dialog.dart';
+import '../../../data/services/booking_service.dart';
 import '../../../theme/app_theme.dart';
 
 class BannersSection extends StatelessWidget {
@@ -76,14 +77,35 @@ class BannersSection extends StatelessWidget {
             title.toLowerCase().contains('dham');
         final startDt = _getInitialStartTime();
         final endDt = startDt.add(Duration(days: isChardham ? 3 : 4));
+        final fromCity = isChardham ? 'Haridwar' : 'Kolkata';
+        final toCity = isChardham ? 'Yamunotri (1 DHAM)' : 'Goa Beach Circuit';
+        final sDate = DateFormat('dd-MM-yyyy').format(startDt);
+        final sTime = DateFormat('hh:mm a').format(startDt);
+        final eDate = DateFormat('dd-MM-yyyy').format(endDt);
+        final eTime = DateFormat('hh:mm a').format(endDt);
+
+        BookingService.recordSearchLead(
+          pickupAddress: fromCity,
+          dropAddress: toCity,
+          fromCity: fromCity,
+          toCity: toCity,
+          serviceType: 'outstation-roundtrip',
+          wayType: 'Round Way',
+          pickupDate: sDate,
+          pickupTime: sTime,
+          returnDate: eDate,
+          returnTime: eTime,
+          rentalPackage: title,
+          source: 'BroomBoom App (Package Banner - $title)',
+        );
 
         onPackageSelected?.call(
-          fromCity: isChardham ? 'Haridwar' : 'Kolkata',
-          toCity: isChardham ? 'Yamunotri (1 DHAM)' : 'Goa Beach Circuit',
-          startDate: DateFormat('dd-MM-yyyy').format(startDt),
-          startTime: DateFormat('hh:mm a').format(startDt),
-          endDate: DateFormat('dd-MM-yyyy').format(endDt),
-          endTime: DateFormat('hh:mm a').format(endDt),
+          fromCity: fromCity,
+          toCity: toCity,
+          startDate: sDate,
+          startTime: sTime,
+          endDate: eDate,
+          endTime: eTime,
         );
       },
       child: Container(

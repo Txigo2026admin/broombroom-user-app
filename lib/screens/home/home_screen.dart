@@ -14,10 +14,12 @@ import '../account/account_screen.dart';
 class HomeScreen extends StatefulWidget {
   final String phoneNumber;
   final int initialNavIndex;
+  final bool showReviewOnInit;
   const HomeScreen({
     super.key,
     this.phoneNumber = '919243424225',
     this.initialNavIndex = 0,
+    this.showReviewOnInit = false,
   });
 
   @override
@@ -46,10 +48,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_selectedNavIndex == 1) {
       _isOneWay = false;
     }
-    // Show experience review popup if eligible
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAndShowReviewPopup();
-    });
+    // Show experience review popup only when returning from a booking page
+    if (widget.showReviewOnInit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkAndShowReviewPopup();
+      });
+    }
   }
 
   @override

@@ -378,6 +378,10 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         pickupLng: widget.fromLng?.toString(),
         dropLat: widget.toLat?.toString(),
         dropLng: widget.toLng?.toString(),
+        source:
+            widget.petType != null
+                ? 'BroomBoom App (Cab Selection - Pet Cab)'
+                : 'BroomBoom App (Cab Selection Page)',
       );
     } catch (_) {}
   }
