@@ -125,8 +125,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
 
       // 2. Fetch all categories
       try {
-        categories = await CarService.getCarCategories()
-            .timeout(const Duration(seconds: 4));
+        categories = await CarService.getCarCategories().timeout(
+          const Duration(seconds: 4),
+        );
       } catch (e) {
         debugPrint('Error fetching categories: $e');
         categories = await CarService.getCarCategories();
@@ -172,10 +173,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               includedKms: widget.includedKms,
               petType: widget.petType,
               carryingPet: widget.petType != null,
-              addons:
-                  widget.petType != null
-                      ? {'petAllowance': true}
-                      : null,
+              addons: widget.petType != null ? {'petAllowance': true} : null,
             ).timeout(const Duration(seconds: 4));
 
             if (result['success'] == true &&
@@ -185,7 +183,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               _originalPrices[cat.name] =
                   (result['originalFare'] as num?)?.toDouble() ??
                   (prices[cat.name]! * 1.12);
-              if (result['redirectedToOutstation'] == true || exceedsAirportLimit) {
+              if (result['redirectedToOutstation'] == true ||
+                  exceedsAirportLimit) {
                 _redirectedToOutstation = true;
                 _airportRedirectNotice =
                     result['airportNotice']?.toString() ??
@@ -217,7 +216,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               } else if (details != null &&
                   details['billableKms'] != null &&
                   (details['billableKms'] as num) > 0) {
-                _includedKms[cat.name] = (details['billableKms'] as num).toDouble();
+                _includedKms[cat.name] =
+                    (details['billableKms'] as num).toDouble();
               } else if (result['distance'] != null &&
                   (result['distance'] as num) > 0) {
                 _includedKms[cat.name] = (result['distance'] as num).toDouble();
@@ -246,9 +246,14 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                 rate = (details['perKm'] as num).toDouble();
               }
               _perKmRates[cat.name] =
-                  rate > 0 ? rate : _getDefaultPerKmRate(cat.name, cat.perKmRate);
+                  rate > 0
+                      ? rate
+                      : _getDefaultPerKmRate(cat.name, cat.perKmRate);
             } else {
-              final fallbackRate = _getDefaultPerKmRate(cat.name, cat.perKmRate);
+              final fallbackRate = _getDefaultPerKmRate(
+                cat.name,
+                cat.perKmRate,
+              );
               final effectiveDist =
                   _distance > 0 ? _distance : (widget.isOneWay ? 150.0 : 300.0);
               double calculated =
@@ -336,9 +341,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
       final safeIndex = _selectedCarIndex.clamp(0, _carCategories.length - 1);
       final car = _carCategories.isNotEmpty ? _carCategories[safeIndex] : null;
       final fare =
-          car != null
-              ? (_calculatedPrices[car.name] ?? car.baseFare)
-              : null;
+          car != null ? (_calculatedPrices[car.name] ?? car.baseFare) : null;
 
       final rentalPkg =
           widget.isRental && widget.packageHours != null
@@ -736,7 +739,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  car.name.isNotEmpty ? car.name : car.displayName,
+                                  car.name.isNotEmpty
+                                      ? car.name
+                                      : car.displayName,
                                   style: GoogleFonts.outfit(
                                     fontSize: 10,
                                     fontWeight:
@@ -1675,14 +1680,11 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             Icons.route_rounded,
             'Total kms: $kmVal kms included',
           ),
-          _buildTabDetailItem(
-            Icons.speed_rounded,
-            'Extra rate: ₹$rateVal/km',
-          ),
+          _buildTabDetailItem(Icons.speed_rounded, 'Extra rate: ₹$rateVal/km'),
           if (!widget.isOneWay) ...[
             _buildTabDetailItem(
               Icons.speed_rounded,
-              'Roundtrip Distance ($slab - ${_distance.toStringAsFixed(0)} kms)',
+              'Roundtrip Distance kms fair calculated',
             ),
             _buildTabDetailItem(
               Icons.timer_rounded,
@@ -1724,10 +1726,6 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           ];
         }
         return [
-          _buildTabDetailItem(
-            Icons.compare_arrows_rounded,
-            'Fare evaluates: Distance fare vs Total hours fare (higher applies)',
-          ),
           _buildTabDetailItem(
             Icons.timer_outlined,
             'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
@@ -1794,8 +1792,10 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                 ),
                 const SizedBox(height: 12),
                 Container(
-                  constraints:
-                      const BoxConstraints(maxWidth: 240, maxHeight: 130),
+                  constraints: const BoxConstraints(
+                    maxWidth: 240,
+                    maxHeight: 130,
+                  ),
                   child: Image.asset(
                     'assets/images/loading_cab.gif',
                     fit: BoxFit.contain,

@@ -111,12 +111,16 @@ class ThankYouScreen extends StatelessWidget {
                             size: 16,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Booking ID: ${booking.bookingId ?? "BB_${booking.id ?? ''}"}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: kInk,
+                          Flexible(
+                            child: Text(
+                              'Booking ID: ${booking.bookingId ?? "BB_${booking.id ?? ''}"}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: kInk,
+                              ),
                             ),
                           ),
                         ],
@@ -290,9 +294,10 @@ class ThankYouScreen extends StatelessWidget {
                     const SizedBox(height: 18),
 
                     // Experience Review Card
-                    const ExperienceReviewCard(
+                    ExperienceReviewCard(
                       forceShow: true,
                       margin: EdgeInsets.zero,
+                      bookingId: booking.bookingId,
                     ),
                     const SizedBox(height: 24),
 

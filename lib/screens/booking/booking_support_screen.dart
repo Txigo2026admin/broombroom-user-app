@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../data/models/booking.dart';
 import '../../data/services/settings_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/url_launcher_helper.dart';
 
 class BookingSupportScreen extends StatefulWidget {
   final Booking? booking;
@@ -132,6 +133,17 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
     } catch (_) {}
   }
 
+  Future<void> _launchContact(
+    String url,
+    String fallbackValue,
+    String label,
+  ) async {
+    final launched = await UrlLauncherHelper.openUrl(url);
+    if (!launched && mounted) {
+      _copyToClipboard(fallbackValue, label);
+    }
+  }
+
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -146,7 +158,7 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                '$label copied to clipboard: $text',
+                '$label copied to clipboard',
                 style: GoogleFonts.outfit(fontWeight: FontWeight.w500),
               ),
             ),
@@ -211,6 +223,10 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Wallet Balance (₹0) at top of page
+            _buildWalletBanner(),
+            const SizedBox(height: 14),
+
             // If opened with a specific booking or bookingId, show context card
             if (widget.booking != null || widget.bookingId != null) ...[
               _buildBookingContextCard(),
@@ -220,6 +236,10 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
             // Hero Brand Support Banner
             _buildSupportHeroBanner(),
             const SizedBox(height: 16),
+
+            // Contact Support Icons (above FAQs, tap to redirect)
+            _buildContactSection(),
+            const SizedBox(height: 18),
 
             // Search Bar
             _buildSearchBar(),
@@ -260,13 +280,77 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
               _buildEmptySearchResults()
             else
               ...filteredFaqs.map((faq) => _buildFaqTile(faq)),
-
-            const SizedBox(height: 28),
-
-            // ── Official Contact Details Section ─────────────────────────────
-            _buildContactSection(),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildWalletBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: kCardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kInputBorder),
+        boxShadow: kCardShadow(opacity: 0.12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: kAmberSoft,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: kInputBorder),
+            ),
+            child: const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: kAmberDeep,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'BroomBoom Wallet',
+                  style: GoogleFonts.outfit(
+                    color: kInk,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'Available Balance',
+                  style: GoogleFonts.outfit(
+                    color: kInkSoft,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              gradient: kPrimaryGradient,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: kAmberDeep.withValues(alpha: 0.3)),
+            ),
+            child: Text(
+              '₹ 0',
+              style: GoogleFonts.outfit(
+                color: kInk,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -317,22 +401,26 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  gradient: kPrimaryGradient,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Booking #$bId',
-                  style: GoogleFonts.outfit(
-                    color: kInk,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    gradient: kPrimaryGradient,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Booking #$bId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      color: kInk,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -400,19 +488,30 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                service,
-                style: GoogleFonts.outfit(color: kInkSoft, fontSize: 11.5),
+              Expanded(
+                child: Text(
+                  service,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(color: kInkSoft, fontSize: 11.5),
+                ),
               ),
-              if (dateTime.isNotEmpty)
-                Text(
-                  dateTime,
-                  style: GoogleFonts.outfit(
-                    color: kInk,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+              if (dateTime.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    dateTime,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.outfit(
+                      color: kInk,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
         ],
@@ -674,7 +773,7 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
     );
   }
 
-  // ── Official Contact Details Section ───────────────────────────────────────
+  // ── Official Contact Details Section (logo-only buttons) ───────────────────
   Widget _buildContactSection() {
     return Container(
       padding: const EdgeInsets.all(18),
@@ -731,12 +830,16 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          '24x7 Help Desk Active',
-                          style: GoogleFonts.outfit(
-                            color: Colors.green.shade700,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            '24x7 Help Desk Active',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              color: Colors.green.shade700,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -746,32 +849,55 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
-          // Helpline Phone Card
-          _buildContactTile(
-            icon: Icons.phone_in_talk_rounded,
-            title: 'Call BroomBoom Helpline',
-            value: _supportPhone,
-            actionLabel: 'Copy',
-            onTap: () => _copyToClipboard(_supportPhone, 'Phone Number'),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Support Email Card
-          _buildContactTile(
-            icon: Icons.mail_rounded,
-            title: 'Official Support Email',
-            value: _supportEmail,
-            actionLabel: 'Copy',
-            onTap: () => _copyToClipboard(_supportEmail, 'Support Email'),
+          // Logo-only contact buttons (no numbers / emails printed on screen)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildContactLogoButton(
+                icon: Icons.call_rounded,
+                label: 'Call',
+                bgColor: kAmberSoft,
+                iconColor: kAmberDeep,
+                onTap: () {
+                  final telNumber = _supportPhone.replaceAll(RegExp(r'[^+\d]'), '');
+                  _launchContact('tel:$telNumber', _supportPhone, 'Phone Number');
+                },
+              ),
+              _buildContactLogoButton(
+                icon: Icons.chat_rounded,
+                label: 'WhatsApp',
+                bgColor: const Color(0xFFE6F9EE),
+                iconColor: const Color(0xFF25D366),
+                onTap: () {
+                  String digits = _supportPhone.replaceAll(RegExp(r'\D'), '');
+                  if (digits.length == 10) digits = '91$digits';
+                  _launchContact(
+                    'https://wa.me/$digits',
+                    _supportPhone,
+                    'WhatsApp Number',
+                  );
+                },
+              ),
+              _buildContactLogoButton(
+                icon: Icons.mail_rounded,
+                label: 'Email',
+                bgColor: kAmberSoft,
+                iconColor: kAmberDeep,
+                onTap: () => _launchContact(
+                  'mailto:${_supportEmail.trim()}',
+                  _supportEmail,
+                  'Support Email',
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 14),
           Center(
             child: Text(
-              'Available 24 Hours • 7 Days a Week • Fast Resolution',
+              'Tap an icon to connect with our support team',
               textAlign: TextAlign.center,
               style: GoogleFonts.outfit(
                 color: kInkSoft,
@@ -785,78 +911,44 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
     );
   }
 
-  Widget _buildContactTile({
+  // ── Single logo button (icon only, no text value) ──────────────────────────
+  Widget _buildContactLogoButton({
     required IconData icon,
-    required String title,
-    required String value,
-    required String actionLabel,
+    required String label,
+    required Color bgColor,
+    required Color iconColor,
     required VoidCallback onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: kBgMid,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kInputBorder),
-      ),
-      child: Row(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: kAmberSoft,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: kAmberDeep, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.outfit(
-                    color: kInkSoft,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: GoogleFonts.outfit(
-                    color: kInk,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
+              color: bgColor,
+              shape: BoxShape.circle,
+              border: Border.all(color: iconColor.withValues(alpha: 0.25)),
+              boxShadow: [
+                BoxShadow(
+                  color: iconColor.withValues(alpha: 0.18),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
+            child: Icon(icon, color: iconColor, size: 26),
           ),
-          GestureDetector(
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                gradient: kPrimaryGradient,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.copy_rounded, color: kInk, size: 12),
-                  const SizedBox(width: 4),
-                  Text(
-                    actionLabel,
-                    style: GoogleFonts.outfit(
-                      color: kInk,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
+          const SizedBox(height: 7),
+          Text(
+            label,
+            style: GoogleFonts.outfit(
+              color: kInk,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

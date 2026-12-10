@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../data/services/review_service.dart';
 import '../../../theme/app_theme.dart';
 
 /// A sleek in-app experience review card inspired by Groww's rating prompt.
@@ -17,6 +18,7 @@ class ExperienceReviewCard extends StatefulWidget {
   final EdgeInsetsGeometry? margin;
   final bool forceShow;
   final bool isPopup;
+  final String? bookingId;
 
   const ExperienceReviewCard({
     super.key,
@@ -26,6 +28,7 @@ class ExperienceReviewCard extends StatefulWidget {
     this.margin,
     this.forceShow = false,
     this.isPopup = false,
+    this.bookingId,
   });
 
   /// Clears stored dismissal from SharedPreferences so the popup can show again.
@@ -45,6 +48,7 @@ class ExperienceReviewCard extends StatefulWidget {
     Function(int rating, String comment)? onSubmitted,
     VoidCallback? onDismissed,
     bool barrierDismissible = true,
+    String? bookingId,
   }) {
     return showDialog(
       context: context,
@@ -74,6 +78,7 @@ class ExperienceReviewCard extends StatefulWidget {
                     margin: EdgeInsets.zero,
                     forceShow: true,
                     isPopup: true,
+                    bookingId: bookingId,
                     onDismissed: () {
                       if (ctx.mounted) {
                         Navigator.of(ctx, rootNavigator: true).maybePop();
@@ -230,6 +235,7 @@ class _ExperienceReviewCardState extends State<ExperienceReviewCard> {
 
   int _selectedRating = 0;
   bool _submitted = false;
+  bool _isSubmitting = false;
   bool _isDismissed = false;
   final TextEditingController _commentController = TextEditingController();
   final Set<String> _selectedTags = {};
@@ -275,10 +281,39 @@ class _ExperienceReviewCardState extends State<ExperienceReviewCard> {
   }
 
   Future<void> _submitFeedback() async {
-    if (_selectedRating == 0) return;
+    if (_selectedRating == 0 || _isSubmitting) return;
     HapticFeedback.mediumImpact();
-    setState(() => _submitted = true);
-    widget.onSubmitted?.call(_selectedRating, _commentController.text.trim());
+    setState(() => _isSubmitting = true);
+
+    final comment = _commentController.text.trim();
+    final res = await ReviewService.submitReview(
+      rating: _selectedRating,
+      tags: _selectedTags.toList(),
+      comment: comment,
+      bookingId: widget.bookingId,
+      source:
+          widget.bookingId != null && widget.bookingId!.isNotEmpty
+              ? 'BroomBoom App (Thank You Screen)'
+              : 'BroomBoom App (Review Popup)',
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isSubmitting = false;
+      _submitted = true;
+    });
+    widget.onSubmitted?.call(_selectedRating, comment);
+
+    if (res['success'] != true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['message']?.toString() ?? 'Saved locally; sync pending.',
+          ),
+        ),
+      );
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(
@@ -608,24 +643,38 @@ class _ExperienceReviewCardState extends State<ExperienceReviewCard> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: _submitFeedback,
+          onTap: _isSubmitting ? null : _submitFeedback,
           child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.send_rounded, size: 16, color: Colors.white),
-                const SizedBox(width: 8),
-                Text(
-                  'Submit Feedback',
-                  style: GoogleFonts.outfit(
-                    fontSize: 14.0,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ],
-            ),
+            child:
+                _isSubmitting
+                    ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                    : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.send_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Submit Feedback',
+                          style: GoogleFonts.outfit(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
           ),
         ),
       ),

@@ -149,7 +149,10 @@ class AccountScreen extends StatelessWidget {
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 4,
+          ),
           leading: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -173,30 +176,30 @@ class AccountScreen extends StatelessWidget {
             color: kAmberDeep,
           ),
           onTap: () {
-          if (title == 'Rate your experience') {
-            ExperienceReviewCard.showPopup(context);
-            return;
-          }
-          Widget nextScreen;
-          if (title == 'My bookings') {
-            nextScreen = BookingsScreen(phoneNumber: phoneNumber);
-          } else if (title == 'Account details') {
-            nextScreen = AccountDetailsScreen(phoneNumber: phoneNumber);
-          } else if (title == 'Help & Support (FAQs)') {
-            nextScreen = const BookingSupportScreen();
-          } else {
-            nextScreen = const ContentHubScreen();
-          }
+            if (title == 'Rate your experience') {
+              ExperienceReviewCard.showPopup(context);
+              return;
+            }
+            Widget nextScreen;
+            if (title == 'My bookings') {
+              nextScreen = BookingsScreen(phoneNumber: phoneNumber);
+            } else if (title == 'Account details') {
+              nextScreen = AccountDetailsScreen(phoneNumber: phoneNumber);
+            } else if (title == 'Help & Support (FAQs)') {
+              nextScreen = const BookingSupportScreen();
+            } else {
+              nextScreen = const ContentHubScreen();
+            }
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => nextScreen),
-          );
-        },
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => nextScreen),
+            );
+          },
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildSocialIcon(IconData icon) {
     return Container(

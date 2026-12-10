@@ -94,73 +94,76 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             ),
           ),
           // Content
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildInputField('NAME', _userName),
-                const SizedBox(height: 18),
-                _buildInputField(
-                  'MOBILE',
-                  widget.phoneNumber.trim().isEmpty
-                      ? 'Not linked'
-                      : widget.phoneNumber,
-                ),
-                const SizedBox(height: 18),
-                _buildInputField('EMAIL', _email),
-                const SizedBox(height: 28),
-                GestureDetector(
-                  onTap: () {},
-                  child: Container(
-                    width: double.infinity,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      gradient: kPrimaryGradient,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: kButtonShadow(),
-                    ),
-                    child: Center(
-                      child: Text(
-                        'Update Details',
-                        style: GoogleFonts.outfit(
-                          color: kInk,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
+          Positioned.fill(
+            bottom: 84,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildInputField('NAME', _userName),
+                  const SizedBox(height: 18),
+                  _buildInputField(
+                    'MOBILE',
+                    widget.phoneNumber.trim().isEmpty
+                        ? 'Not linked'
+                        : widget.phoneNumber,
+                  ),
+                  const SizedBox(height: 18),
+                  _buildInputField('EMAIL', _email),
+                  const SizedBox(height: 28),
+                  GestureDetector(
+                    onTap: () {},
+                    child: Container(
+                      width: double.infinity,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        gradient: kPrimaryGradient,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: kButtonShadow(),
+                      ),
+                      child: Center(
+                        child: Text(
+                          'Update Details',
+                          style: GoogleFonts.outfit(
+                            color: kInk,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _handleLogout,
-                      icon: const Icon(
-                        Icons.logout_rounded,
-                        color: kAmberDeep,
-                        size: 18,
-                      ),
-                      label: Text(
-                        'Sign Out',
-                        style: GoogleFonts.outfit(
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _handleLogout,
+                        icon: const Icon(
+                          Icons.logout_rounded,
                           color: kAmberDeep,
-                          fontWeight: FontWeight.bold,
+                          size: 18,
+                        ),
+                        label: Text(
+                          'Sign Out',
+                          style: GoogleFonts.outfit(
+                            color: kAmberDeep,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () {},
-                      child: Text(
-                        'Delete Account',
-                        style: GoogleFonts.outfit(color: kInkSoft),
+                      TextButton(
+                        onPressed: () {},
+                        child: Text(
+                          'Delete Account',
+                          style: GoogleFonts.outfit(color: kInkSoft),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           // Footer Info Bar
@@ -175,6 +178,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                 border: Border(top: BorderSide(color: kInputBorder)),
               ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     'For any feedback or concerns related to your booking, please',
@@ -182,8 +186,9 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         'mail us at $_supportEmail, or call us at ',
@@ -193,19 +198,24 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const Icon(
-                        Icons.call_rounded,
-                        color: kAmberDeep,
-                        size: 13,
-                      ),
-                      Text(
-                        ' $_supportPhone.',
-                        style: GoogleFonts.outfit(
-                          color: kAmberDeep,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          decoration: TextDecoration.underline,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.call_rounded,
+                            color: kAmberDeep,
+                            size: 13,
+                          ),
+                          Text(
+                            ' $_supportPhone.',
+                            style: GoogleFonts.outfit(
+                              color: kAmberDeep,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
