@@ -149,10 +149,8 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => HomeScreen(
-                      phoneNumber: widget.phoneNumber,
-                      showReviewOnInit: true,
-                    ),
+                    builder: (context) =>
+                        HomeScreen(phoneNumber: widget.phoneNumber),
                   ),
                   (route) => false,
                 );
@@ -445,10 +443,8 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => HomeScreen(
-                        phoneNumber: widget.phoneNumber,
-                        showReviewOnInit: true,
-                      ),
+                      builder: (context) =>
+                          HomeScreen(phoneNumber: widget.phoneNumber),
                     ),
                     (route) => false,
                   );

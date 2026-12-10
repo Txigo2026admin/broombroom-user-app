@@ -269,7 +269,6 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
                         MaterialPageRoute(
                           builder: (context) => HomeScreen(
                             phoneNumber: widget.initialPhone ?? '',
-                            showReviewOnInit: true,
                           ),
                         ),
                         (route) => false,

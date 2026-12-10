@@ -5,7 +5,6 @@ import 'date_time_picker.dart';
 import '../../../widgets/city_autocomplete_field.dart';
 import '../../../widgets/airport_autocomplete_field.dart';
 import '../../booking/cab_selection_screen.dart';
-import 'experience_review_card.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/models/airport.dart';
 import '../../../data/services/distance_service.dart';
@@ -189,11 +188,7 @@ class _AirportBookingCardState extends State<AirportBookingCard> {
               phoneNumber: widget.phoneNumber ?? '919243424225',
             ),
       ),
-    ).then((_) {
-      if (mounted) {
-        ExperienceReviewCard.checkAndShowPopup(context);
-      }
-    });
+    );
   }
 
   void _onTerminalChipTapped(String terminal) {

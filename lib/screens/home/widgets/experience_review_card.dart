@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../data/services/api_service.dart';
 import '../../../theme/app_theme.dart';
 
 /// A sleek in-app experience review card inspired by Groww's rating prompt.
@@ -278,33 +277,10 @@ class _ExperienceReviewCardState extends State<ExperienceReviewCard> {
   Future<void> _submitFeedback() async {
     if (_selectedRating == 0) return;
     HapticFeedback.mediumImpact();
-    final comment = _commentController.text.trim();
-    final tags = _selectedTags.toList();
     setState(() => _submitted = true);
-    widget.onSubmitted?.call(_selectedRating, comment);
-
+    widget.onSubmitted?.call(_selectedRating, _commentController.text.trim());
     try {
       final prefs = await SharedPreferences.getInstance();
-      final userName =
-          prefs.getString('user_name') ?? prefs.getString('userName') ?? 'App User';
-      final userPhone =
-          prefs.getString('phone_number') ??
-          prefs.getString('user_phone') ??
-          prefs.getString('userPhone') ??
-          '';
-      final userEmail =
-          prefs.getString('user_email') ?? prefs.getString('userEmail') ?? '';
-
-      await ApiService.post('/reviews', {
-        'rating': _selectedRating,
-        'tags': tags,
-        'comment': comment,
-        'customerName': userName,
-        if (userPhone.isNotEmpty) 'customerMobile': userPhone,
-        if (userEmail.isNotEmpty) 'customerEmail': userEmail,
-        'source': 'BroomBoom App',
-      });
-
       await prefs.setInt(
         _prefKeySubmitted,
         DateTime.now().millisecondsSinceEpoch,

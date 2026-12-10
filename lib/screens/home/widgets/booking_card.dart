@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'date_time_picker.dart';
 import '../../../widgets/city_autocomplete_field.dart';
 import '../../booking/cab_selection_screen.dart';
-import 'experience_review_card.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/services/booking_service.dart';
 
@@ -409,11 +408,7 @@ class _BookingCardState extends State<BookingCard> {
               phoneNumber: widget.phoneNumber,
             ),
       ),
-    ).then((_) {
-      if (mounted) {
-        ExperienceReviewCard.checkAndShowPopup(context);
-      }
-    });
+    );
   }
 
   // ── Locations ─────────────────────────────────────────────────────
