@@ -115,7 +115,7 @@ class _LocalBookingCardState extends State<LocalBookingCard> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: kCardBg,

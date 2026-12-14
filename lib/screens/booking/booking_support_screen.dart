@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../data/models/booking.dart';
 import '../../data/services/settings_service.dart';
+import '../../data/services/wallet_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/url_launcher_helper.dart';
 
@@ -38,6 +39,8 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
   String _supportPhone = '+91 8100451970';
   String _searchQuery = '';
   int _selectedCategoryIndex = 0;
+  double _walletBalance = 0;
+  bool _walletLoading = true;
 
   final List<String> _categories = [
     'All',
@@ -114,6 +117,25 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
   void initState() {
     super.initState();
     _loadSupportSettings();
+    _loadWalletBalance();
+  }
+
+  Future<void> _loadWalletBalance() async {
+    try {
+      final wallet = await WalletService.getWallet(
+        phone: widget.booking?.customerMobile,
+      );
+      if (mounted) {
+        setState(() {
+          _walletBalance = wallet.balance;
+          _walletLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _walletLoading = false);
+      }
+    }
   }
 
   Future<void> _loadSupportSettings() async {
@@ -341,14 +363,24 @@ class _BookingSupportScreenState extends State<BookingSupportScreen> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: kAmberDeep.withValues(alpha: 0.3)),
             ),
-            child: Text(
-              '₹ 0',
-              style: GoogleFonts.outfit(
-                color: kInk,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            child:
+                _walletLoading
+                    ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: kInk,
+                      ),
+                    )
+                    : Text(
+                      '₹ ${_walletBalance.toStringAsFixed(0)}',
+                      style: GoogleFonts.outfit(
+                        color: kInk,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
           ),
         ],
       ),

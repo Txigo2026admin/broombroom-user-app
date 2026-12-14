@@ -523,7 +523,7 @@ class _AirportBookingCardState extends State<AirportBookingCard> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Trip distance is ${_estimatedDistance!.toStringAsFixed(1)} km (> 25 km limit). Cabs will calculate with Outstation One Way pricing.',
+                      'Trip distance is ${_estimatedDistance!.toStringAsFixed(1)} km (> 25 km limit). Moving to Outstation Oneway Cabs',
                       style: GoogleFonts.outfit(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'booking_review_screen.dart';
-import 'booking_support_screen.dart';
 import '../../data/services/car_service.dart';
 import '../../data/services/booking_service.dart';
+import '../../data/services/settings_service.dart';
 import '../../data/models/car_category.dart';
+import '../../data/models/global_setting.dart';
 import '../../data/services/distance_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/booking_steps_bar.dart';
@@ -113,9 +114,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             pickupLng: widget.fromLng,
             dropLat: widget.toLat,
             dropLng: widget.toLng,
-          ).timeout(const Duration(seconds: 4), onTimeout: () => 150.0);
+          ).timeout(const Duration(seconds: 10), onTimeout: () => 150.0);
         } catch (_) {
-          oneWayDist = 150.0;
+          oneWayDist = 0.0;
         }
         // For roundtrip, travel distance is 2x one-way
         _distance = widget.isOneWay ? oneWayDist : (oneWayDist * 2);
@@ -123,14 +124,31 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         _distance = widget.isOneWay ? oneWayDist : (oneWayDist * 2);
       }
 
-      // 2. Fetch all categories
-      try {
-        categories = await CarService.getCarCategories().timeout(
-          const Duration(seconds: 4),
-        );
-      } catch (e) {
-        debugPrint('Error fetching categories: $e');
-        categories = await CarService.getCarCategories();
+      // 2. Fetch all categories + admin state rules & global settings in parallel
+      final catFuture = CarService.getCarCategories()
+          .timeout(const Duration(seconds: 10))
+          .catchError((_) => CarService.getCarCategories());
+      final stateFuture = CarService.getStateRules()
+          .timeout(const Duration(seconds: 10))
+          .catchError((_) => <Map<String, dynamic>>[]);
+      final settingsFuture = SettingsService.getGlobalSettings()
+          .timeout(const Duration(seconds: 10))
+          .catchError((_) => <GlobalSetting>[]);
+
+      final fetchedResults = await Future.wait([
+        catFuture,
+        stateFuture,
+        settingsFuture,
+      ]);
+      categories = fetchedResults[0] as List<CarCategory>;
+      final List<Map<String, dynamic>> stateRules =
+          fetchedResults[1] as List<Map<String, dynamic>>;
+      final rawSettings = fetchedResults[2] as List;
+      final Map<String, dynamic> globalSettingsMap = <String, dynamic>{};
+      for (final s in rawSettings) {
+        try {
+          globalSettingsMap[s.key.toString()] = s.value;
+        } catch (_) {}
       }
 
       final bool exceedsAirportLimit =
@@ -138,7 +156,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
       if (exceedsAirportLimit) {
         _redirectedToOutstation = true;
         _airportRedirectNotice =
-            'Trip distance (${(oneWayDist > 0 ? oneWayDist : _distance).toStringAsFixed(1)} km) exceeds 25 km airport limit. Automatically switched to Outstation cab pricing.';
+            'Trip distance (${(oneWayDist > 0 ? oneWayDist : _distance).toStringAsFixed(1)} km) exceeds 25 km airport limit. Moving to Outstation Oneway Cabs';
       }
 
       // 3. Fetch prices for each category in parallel
@@ -148,6 +166,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               : ((widget.isAirport && !_redirectedToOutstation)
                   ? 'Airport'
                   : (widget.isOneWay ? 'Oneway' : 'Roundtrip'));
+
+      final String? resolvedAirportCity =
+          widget.isAirport ? _resolveAirportCity() : null;
 
       await Future.wait(
         categories.map((cat) async {
@@ -164,6 +185,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               dropLat: widget.toLat,
               dropLng: widget.toLng,
               days: 1,
+              city: resolvedAirportCity,
               pickupDate: widget.date,
               pickupTime: widget.time,
               returnDate: widget.returnDate,
@@ -204,15 +226,142 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                           ? Map<String, dynamic>.from(result['details'] as Map)
                           : null);
               if (details != null) {
-                _pricingDetails[cat.name] = details;
+                final enriched = Map<String, dynamic>.from(details);
+                // Enrich with Admin-configured waiting & night charges if missing or zeroed out by daytime isNight=false
+                final matchingRule = _findMatchingStateRule(
+                  stateRules,
+                  cat.name,
+                  appliedRuleId: result['appliedRule']?.toString(),
+                  ruleCity: details['city']?.toString() ?? resolvedAirportCity,
+                  ruleState: details['state']?.toString(),
+                  rideCategory:
+                      (widget.isOneWay || _redirectedToOutstation)
+                          ? 'Oneway'
+                          : 'Roundtrip',
+                );
+                if (matchingRule != null) {
+                  if (_resolvePositiveInt(
+                        enriched['nightAllowance'],
+                        null,
+                        0,
+                      ) <=
+                      0) {
+                    final ruleNight = _resolvePositiveInt(
+                      matchingRule['nightAllowance'],
+                      null,
+                      0,
+                    );
+                    if (ruleNight > 0) {
+                      enriched['nightAllowanceRate'] = ruleNight;
+                    }
+                  }
+                  final ruleWaitHr = _resolvePositiveInt(
+                    matchingRule['waitingChargePerHour'],
+                    matchingRule['waitingCharge'],
+                    0,
+                  );
+                  if (_resolvePositiveInt(
+                            enriched['waitingChargePerHour'],
+                            null,
+                            0,
+                          ) <=
+                          0 &&
+                      ruleWaitHr > 0) {
+                    enriched['waitingChargePerHour'] = ruleWaitHr;
+                  }
+                  final ruleFreeMins = _resolvePositiveInt(
+                    matchingRule['waitingFreeMins'],
+                    null,
+                    0,
+                  );
+                  if (_resolvePositiveInt(
+                            enriched['waitingFreeMins'],
+                            null,
+                            0,
+                          ) <=
+                          0 &&
+                      ruleFreeMins > 0) {
+                    enriched['waitingFreeMins'] = ruleFreeMins;
+                  }
+                  for (final extraKey in const [
+                    'toll',
+                    'parking',
+                    'permit',
+                    'stateTax',
+                    'airportEntry',
+                    'otherCharges',
+                  ]) {
+                    final v = _resolvePositiveInt(
+                      matchingRule[extraKey],
+                      null,
+                      0,
+                    );
+                    if (_resolvePositiveInt(enriched[extraKey], null, 0) <= 0 &&
+                        v > 0) {
+                      enriched[extraKey] = v;
+                    }
+                  }
+                }
+                // Fallback to Global Settings if Admin set them globally
+                if (_resolvePositiveInt(
+                          enriched['nightAllowanceRate'],
+                          enriched['nightAllowance'],
+                          0,
+                        ) <=
+                        0 &&
+                    _resolvePositiveInt(
+                          globalSettingsMap['nightAllowance'],
+                          null,
+                          0,
+                        ) >
+                        0) {
+                  enriched['nightAllowanceRate'] =
+                      globalSettingsMap['nightAllowance'];
+                }
+                if (_resolvePositiveInt(
+                          enriched['waitingChargePerHour'],
+                          null,
+                          0,
+                        ) <=
+                        0 &&
+                    _resolvePositiveInt(
+                          globalSettingsMap['waitingChargePerHour'],
+                          globalSettingsMap['waitingCharge'],
+                          0,
+                        ) >
+                        0) {
+                  enriched['waitingChargePerHour'] =
+                      globalSettingsMap['waitingChargePerHour'] ??
+                      globalSettingsMap['waitingCharge'];
+                }
+                if (_resolvePositiveInt(enriched['waitingFreeMins'], null, 0) <=
+                        0 &&
+                    _resolvePositiveInt(
+                          globalSettingsMap['waitingFreeMins'],
+                          null,
+                          0,
+                        ) >
+                        0) {
+                  enriched['waitingFreeMins'] =
+                      globalSettingsMap['waitingFreeMins'];
+                }
+                _pricingDetails[cat.name] = enriched;
               }
 
               if (widget.isRental && (widget.includedKms ?? 0) > 0) {
                 _includedKms[cat.name] = (widget.includedKms!).toDouble();
               } else if (widget.isAirport &&
+                  !_redirectedToOutstation &&
+                  result['redirectedToOutstation'] != true &&
                   details != null &&
                   details['baseKms'] != null) {
-                _includedKms[cat.name] = (details['baseKms'] as num).toDouble();
+                final double baseKms = (details['baseKms'] as num).toDouble();
+                final double maxKms =
+                    (details['maxAirportKms'] as num?)?.toDouble() ?? 25.0;
+                final double effectiveDist =
+                    (result['distance'] as num?)?.toDouble() ?? _distance;
+                _includedKms[cat.name] =
+                    effectiveDist > baseKms ? maxKms : baseKms;
               } else if (details != null &&
                   details['billableKms'] != null &&
                   (details['billableKms'] as num) > 0) {
@@ -229,6 +378,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
 
               double rate = 0.0;
               if (widget.isAirport &&
+                  !_redirectedToOutstation &&
+                  result['redirectedToOutstation'] != true &&
                   details != null &&
                   details['extraKmRate'] != null) {
                 rate = (details['extraKmRate'] as num).toDouble();
@@ -1384,34 +1535,22 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         children: [
           Expanded(
             child: _buildInfoItem(
-              Icons.currency_rupee_rounded,
-              'Book Now\nat Zero Cost',
+              Icons.local_offer_rounded,
+              'Best Fare\nGuaranteed',
             ),
           ),
-
           _buildInfoDivider(),
           Expanded(
             child: _buildInfoItem(
-              Icons.cancel_outlined,
-              'Free Cancellations\nTill 1 Hour',
+              Icons.directions_car_rounded,
+              'Rides on\nDemand',
             ),
           ),
-
           _buildInfoDivider(),
           Expanded(
-            child: GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const BookingSupportScreen(),
-                  ),
-                );
-              },
-              child: _buildInfoItem(
-                Icons.support_agent_rounded,
-                '24x7\nCustomer Support',
-              ),
+            child: _buildInfoItem(
+              Icons.account_balance_wallet_rounded,
+              'Multiple Payment\nOptions',
             ),
           ),
         ],
@@ -1532,6 +1671,153 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
     );
   }
 
+  String? _resolveAirportCity() {
+    final combined =
+        '${widget.airportName ?? ''} ${widget.from} ${widget.to}'.toUpperCase();
+    const iataToCity = <String, String>{
+      'CCU': 'Kolkata',
+      'BOM': 'Mumbai',
+      'DEL': 'Delhi',
+      'BLR': 'Bangalore',
+      'HYD': 'Hyderabad',
+      'MAA': 'Chennai',
+      'PNQ': 'Pune',
+      'AMD': 'Ahmedabad',
+      'GOI': 'Goa',
+      'GOX': 'Goa',
+      'COK': 'Kochi',
+      'JAI': 'Jaipur',
+      'LKO': 'Lucknow',
+      'PAT': 'Patna',
+      'IXB': 'Siliguri',
+      'GAU': 'Guwahati',
+      'BBI': 'Bhubaneswar',
+      'IXR': 'Ranchi',
+      'DED': 'Dehradun',
+      'VNS': 'Varanasi',
+      'IXC': 'Chandigarh',
+      'ATQ': 'Amritsar',
+      'IDR': 'Indore',
+      'NAG': 'Nagpur',
+      'SXR': 'Srinagar',
+    };
+    for (final entry in iataToCity.entries) {
+      if (RegExp('\\b${entry.key}\\b').hasMatch(combined)) {
+        return entry.value;
+      }
+    }
+    final lower = combined.toLowerCase();
+    for (final city in iataToCity.values) {
+      if (lower.contains(city.toLowerCase())) {
+        return city;
+      }
+    }
+    return null;
+  }
+
+  bool _isSameCategory(String a, String b) {
+    final la = a.trim().toLowerCase();
+    final lb = b.trim().toLowerCase();
+    if (la == lb) return true;
+    if ((la.contains('24') || la.contains('25')) &&
+        (lb.contains('24') || lb.contains('25'))) {
+      return true;
+    }
+    if (la.contains('17') && lb.contains('17')) return true;
+    if (la.contains('13') && lb.contains('13')) return true;
+    if (la.contains('sedan') && lb.contains('sedan')) return true;
+    if (la.contains('suv+') && lb.contains('suv+')) return true;
+    return false;
+  }
+
+  Map<String, dynamic>? _findMatchingStateRule(
+    List<Map<String, dynamic>> rules,
+    String categoryName, {
+    String? appliedRuleId,
+    String? ruleCity,
+    String? ruleState,
+    String? rideCategory,
+  }) {
+    if (rules.isEmpty) return null;
+
+    if (appliedRuleId != null && appliedRuleId.trim().isNotEmpty) {
+      for (final r in rules) {
+        final id = (r['id'] ?? r['_id'] ?? '').toString().trim();
+        if (id.isNotEmpty && id == appliedRuleId.trim()) {
+          return r;
+        }
+      }
+    }
+
+    final fromLower =
+        '${widget.from} ${widget.to} ${widget.airportName ?? ''}'.toLowerCase();
+    final targetCity = (ruleCity ?? '').trim().toLowerCase();
+    final targetState = (ruleState ?? '').trim().toLowerCase();
+    final targetRideCat = (rideCategory ?? '').trim().toLowerCase();
+    Map<String, dynamic>? stateMatch;
+    Map<String, dynamic>? defaultMatch;
+    Map<String, dynamic>? anyCatMatch;
+
+    for (final r in rules) {
+      final status = (r['status'] ?? 'Active').toString().toLowerCase();
+      if (status == 'inactive' || status == 'disabled') continue;
+      final rCat = (r['carCategory'] ?? '').toString();
+      if (!_isSameCategory(rCat, categoryName)) continue;
+      if (targetRideCat.isNotEmpty) {
+        final rRide = (r['rideCategory'] ?? '').toString().trim().toLowerCase();
+        if (rRide.isNotEmpty && rRide != targetRideCat) continue;
+      }
+
+      anyCatMatch ??= r;
+      final rCity = (r['city'] ?? '').toString().trim().toLowerCase();
+      final rState = (r['state'] ?? '').toString().trim().toLowerCase();
+
+      if (rCity.isNotEmpty &&
+          rCity != 'default' &&
+          ((targetCity.isNotEmpty && targetCity == rCity) ||
+              fromLower.contains(rCity))) {
+        return r;
+      }
+      if (rState.isNotEmpty &&
+          rState != 'default' &&
+          ((targetState.isNotEmpty && targetState == rState) ||
+              fromLower.contains(rState))) {
+        stateMatch ??= r;
+      } else if (rCity == 'default' || rState == 'default') {
+        defaultMatch ??= r;
+      }
+    }
+    return stateMatch ?? defaultMatch ?? anyCatMatch;
+  }
+
+  int _resolvePositiveInt(dynamic primary, dynamic secondary, int fallback) {
+    final p =
+        primary is num
+            ? primary.toInt()
+            : int.tryParse(primary?.toString() ?? '');
+    if (p != null && p > 0) return p;
+    final s =
+        secondary is num
+            ? secondary.toInt()
+            : int.tryParse(secondary?.toString() ?? '');
+    if (s != null && s > 0) return s;
+    return fallback;
+  }
+
+  int _defaultNightAllowanceForCar(String? carName) {
+    final c = (carName ?? '').toLowerCase();
+    if (c.contains('24') || c.contains('25')) return 600;
+    if (c.contains('17')) return 500;
+    if (c.contains('13') || c.contains('traveller') || c.contains('tempo')) {
+      return 450;
+    }
+    if (c.contains('suv+') || c.contains('crysta')) return 350;
+    if (c.contains('suv') || c.contains('ertiga') || c.contains('innova')) {
+      return 300;
+    }
+    return 250;
+  }
+
   List<Widget> _buildTabContent() {
     final currentCar =
         _carCategories.isNotEmpty && _selectedCarIndex < _carCategories.length
@@ -1539,38 +1825,151 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             : null;
     final details =
         currentCar != null ? _pricingDetails[currentCar.name] : null;
+    final int defaultNight = _defaultNightAllowanceForCar(currentCar?.name);
 
-    if (widget.isAirport && !_redirectedToOutstation) {
-      final baseKms = 15;
-      final maxKms = (details?['maxAirportKms'] as num?)?.toInt() ?? 25;
-      final fare0to15 =
-          (details?['fare0to15'] as num?)?.toInt() ??
-          (details?['baseFare'] as num?)?.toInt() ??
-          750;
-      final fare15to25 = (details?['fare15to25'] as num?)?.toInt() ?? 1050;
-      final waitingCharge =
-          (details?['waitingChargePerHour'] ??
-                  details?['waitingCharge'] as num?)
-              ?.toInt() ??
-          150;
-      final waitingFreeMins =
-          (details?['waitingFreeMins'] as num?)?.toInt() ?? 60;
-      final nightAllowance =
-          (details?['nightAllowance'] as num?)?.toInt() ?? 250;
-      final activeTier =
-          details?['tier']?.toString() ??
-          (_distance <= 15 ? '0-15 km' : '15-25 km');
+    if (widget.isRental) {
+      final int pkgHours =
+          (details?['packageHours'] as num?)?.toInt() ??
+          widget.packageHours ??
+          8;
+      final int pkgKms =
+          (details?['includedKms'] as num?)?.toInt() ??
+          widget.includedKms ??
+          (_includedKms[currentCar?.name]?.toInt() ?? 80);
+      final int extraKmRate = _resolvePositiveInt(
+        details?['extraKmRate'] ?? details?['ratePerKm'],
+        currentCar != null ? _perKmRates[currentCar.name] : null,
+        _getDefaultPerKmRate(currentCar?.name ?? 'Sedan', 0).toInt(),
+      );
+      final int extraHourRate = _resolvePositiveInt(
+        details?['extraHourRate'],
+        details?['waitingChargePerHour'],
+        150,
+      );
+      final int waitingCharge = _resolvePositiveInt(
+        details?['waitingChargePerHour'],
+        details?['waitingCharge'],
+        150,
+      );
+      final int waitingFreeMins = _resolvePositiveInt(
+        details?['waitingFreeMins'],
+        null,
+        60,
+      );
+      final int nightAllowance = _resolvePositiveInt(
+        details?['nightAllowanceRate'],
+        details?['nightAllowance'],
+        defaultNight,
+      );
 
       switch (_tabController.index) {
         case 0: // INCLUSIONS
           return [
             _buildTabDetailItem(
               Icons.local_gas_station_rounded,
-              'Fixed Tier Charges ($activeTier)',
+              'Base Fare & Fuel Charges ($pkgHours hrs / $pkgKms kms)',
+            ),
+            _buildTabDetailItem(
+              Icons.person_rounded,
+              'Driver Allowance Included',
             ),
             _buildTabDetailItem(
               Icons.route_rounded,
-              'Total kms: $baseKms kms included',
+              'Total kms: $pkgKms kms included',
+            ),
+            _buildTabDetailItem(
+              Icons.speed_rounded,
+              'Extra km rate: ₹$extraKmRate/km',
+            ),
+            _buildTabDetailItem(
+              Icons.schedule_rounded,
+              'Extra hour rate: ₹$extraHourRate/hr',
+            ),
+          ];
+        case 1: // EXCLUSIONS
+          return [
+            _buildTabDetailItem(Icons.receipt_long_rounded, 'Toll / State tax'),
+            _buildTabDetailItem(
+              Icons.account_balance_wallet_rounded,
+              'GST (5%)',
+            ),
+            _buildTabDetailItem(
+              Icons.local_parking_rounded,
+              'Parking Charges (as per actuals)',
+            ),
+            _buildTabDetailItem(
+              Icons.timer_outlined,
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
+            ),
+            _buildTabDetailItem(
+              Icons.nightlight_round,
+              'Night driving allowances: ₹$nightAllowance/- (Applicable once if ride time falls between 11 pm till 6 am)',
+            ),
+          ];
+        case 2: // FACILITIES
+          return [
+            _buildTabDetailItem(Icons.ac_unit_rounded, 'Air Conditioner'),
+            _buildTabDetailItem(Icons.luggage_rounded, 'Luggage Space'),
+            _buildTabDetailItem(Icons.music_note_rounded, 'Music System'),
+          ];
+        case 3: // T&C
+          return [
+            _buildTabDetailItem(
+              Icons.speed_rounded,
+              'Package includes $pkgHours hrs and $pkgKms kms from pickup',
+            ),
+            _buildTabDetailItem(
+              Icons.alt_route_rounded,
+              'Extra km beyond $pkgKms kms: ₹$extraKmRate/km',
+            ),
+            _buildTabDetailItem(
+              Icons.schedule_rounded,
+              'Extra hour beyond $pkgHours hrs: ₹$extraHourRate/hr',
+            ),
+            _buildTabDetailItem(
+              Icons.timer_outlined,
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
+            ),
+            _buildTabDetailItem(
+              Icons.nightlight_round,
+              'Night driving allowances: ₹$nightAllowance/- (11 PM till 6 AM)',
+            ),
+          ];
+        default:
+          return [];
+      }
+    }
+
+    if (widget.isAirport && !_redirectedToOutstation) {
+      final baseKms = (details?['baseKms'] as num?)?.toInt() ?? 15;
+      final maxKms = (details?['maxAirportKms'] as num?)?.toInt() ?? 25;
+      final includedAirportKms = _distance > baseKms ? maxKms : baseKms;
+      _resolvePositiveInt(details?['fare0to15'], details?['baseFare'], 750);
+      _resolvePositiveInt(details?['fare15to25'], null, 1050);
+      final waitingCharge = _resolvePositiveInt(
+        details?['waitingChargePerHour'],
+        details?['waitingCharge'],
+        150,
+      );
+      final waitingFreeMins = _resolvePositiveInt(
+        details?['waitingFreeMins'],
+        null,
+        60,
+      );
+      final nightAllowance = _resolvePositiveInt(
+        details?['nightAllowanceRate'],
+        details?['nightAllowance'],
+        defaultNight,
+      );
+      details?['tier']?.toString() ??
+          (_distance <= baseKms ? '0-$baseKms km' : '$baseKms-$maxKms km');
+
+      switch (_tabController.index) {
+        case 0: // INCLUSIONS
+          return [
+            _buildTabDetailItem(
+              Icons.route_rounded,
+              'Total kms: $includedAirportKms kms included',
             ),
             if (details?['extraKmRate'] != null)
               _buildTabDetailItem(
@@ -1612,18 +2011,6 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         case 3: // T&C
           return [
             _buildTabDetailItem(
-              Icons.speed_rounded,
-              '0-$baseKms km fixed charges: ₹$fare0to15',
-            ),
-            _buildTabDetailItem(
-              Icons.speed_rounded,
-              '$baseKms-$maxKms km fixed charges: ₹$fare15to25',
-            ),
-            _buildTabDetailItem(
-              Icons.alt_route_rounded,
-              'Beyond $maxKms km: Redirected to Outstation rates',
-            ),
-            _buildTabDetailItem(
               Icons.timer_outlined,
               'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
             ),
@@ -1637,24 +2024,26 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
       }
     }
 
-    final slab =
-        details?['slab']?.toString() ??
-        (_distance <= 50
-            ? '0-50 km'
-            : _distance <= 100
-            ? '51-100 km'
-            : _distance <= 150
-            ? '101-150 km'
-            : _distance <= 200
-            ? '151-200 km'
-            : 'Upto 4000 km');
-    final waitingCharge =
-        (details?['waitingChargePerHour'] ?? details?['waitingCharge'] as num?)
-            ?.toInt() ??
-        150;
-    final waitingFreeMins =
-        (details?['waitingFreeMins'] as num?)?.toInt() ?? 60;
-    final nightAllowance = (details?['nightAllowance'] as num?)?.toInt() ?? 250;
+    final waitingCharge = _resolvePositiveInt(
+      details?['waitingChargePerHour'],
+      details?['waitingCharge'],
+      150,
+    );
+    final waitingFreeMins = _resolvePositiveInt(
+      details?['waitingFreeMins'],
+      null,
+      60,
+    );
+    final nightAllowance = _resolvePositiveInt(
+      details?['nightAllowanceRate'],
+      details?['nightAllowance'],
+      defaultNight,
+    );
+    final int extraHourRate = _resolvePositiveInt(
+      details?['extraHourRate'],
+      details?['hourlyRate'],
+      0,
+    );
 
     switch (_tabController.index) {
       case 0: // INCLUSIONS
@@ -1668,10 +2057,13 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             currentCar != null
                 ? (_perKmRates[currentCar.name] ?? currentCar.perKmRate)
                 : 12.0;
-        final int rateVal =
-            currentCar != null
-                ? _getDefaultPerKmRate(currentCar.name, dispRate).toInt()
-                : dispRate.toInt();
+        final int rateVal = _resolvePositiveInt(
+          details?['extraKmRate'],
+          details?['ratePerKm'],
+          currentCar != null
+              ? _getDefaultPerKmRate(currentCar.name, dispRate).toInt()
+              : dispRate.toInt(),
+        );
 
         return [
           _buildTabDetailItem(Icons.local_gas_station_rounded, 'Fuel Charges'),
@@ -1680,27 +2072,67 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             Icons.route_rounded,
             'Total kms: $kmVal kms included',
           ),
-          _buildTabDetailItem(Icons.speed_rounded, 'Extra rate: ₹$rateVal/km'),
-          if (!widget.isOneWay) ...[
+          _buildTabDetailItem(
+            Icons.speed_rounded,
+            'Extra km rate: ₹$rateVal/km',
+          ),
+          if (!widget.isOneWay && !widget.isAirport && extraHourRate > 0)
             _buildTabDetailItem(
-              Icons.speed_rounded,
-              'Roundtrip Distance kms fair calculated',
+              Icons.schedule_rounded,
+              'Extra hour rate: ₹$extraHourRate/hr',
             ),
-            _buildTabDetailItem(
-              Icons.timer_rounded,
-              'Trip Duration: ${(details?['totalHours'] as num?)?.toInt() ?? 4} hrs',
-            ),
-          ],
         ];
       case 1: // EXCLUSIONS
+        final int toll = _resolvePositiveInt(details?['toll'], null, 0);
+        final int stateTax = _resolvePositiveInt(details?['stateTax'], null, 0);
+        final int permit = _resolvePositiveInt(details?['permit'], null, 0);
+        final int parking = _resolvePositiveInt(details?['parking'], null, 0);
+        final int airportEntry = _resolvePositiveInt(
+          details?['airportEntry'],
+          null,
+          0,
+        );
+        final int otherCharges = _resolvePositiveInt(
+          details?['otherCharges'],
+          null,
+          0,
+        );
+
         return [
-          _buildTabDetailItem(Icons.receipt_long_rounded, 'Toll / State tax'),
-          _buildTabDetailItem(Icons.account_balance_wallet_rounded, 'GST (5%)'),
-          _buildTabDetailItem(Icons.local_parking_rounded, 'Parking Charges'),
           _buildTabDetailItem(
-            Icons.timer_outlined,
-            'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
+            Icons.receipt_long_rounded,
+            toll > 0 ? 'Toll: ₹$toll' : 'Toll / State tax',
           ),
+          if (stateTax > 0)
+            _buildTabDetailItem(
+              Icons.account_balance_rounded,
+              'State Tax: ₹$stateTax',
+            ),
+          if (permit > 0)
+            _buildTabDetailItem(
+              Icons.badge_rounded,
+              'Permit Charges: ₹$permit',
+            ),
+          _buildTabDetailItem(Icons.account_balance_wallet_rounded, 'GST (5%)'),
+          _buildTabDetailItem(
+            Icons.local_parking_rounded,
+            parking > 0 ? 'Parking Charges: ₹$parking' : 'Parking Charges',
+          ),
+          if (airportEntry > 0)
+            _buildTabDetailItem(
+              Icons.flight_rounded,
+              'Airport Entry: ₹$airportEntry',
+            ),
+          if (otherCharges > 0)
+            _buildTabDetailItem(
+              Icons.add_circle_outline_rounded,
+              'Other Charges: ₹$otherCharges',
+            ),
+          if (widget.isOneWay || widget.isAirport)
+            _buildTabDetailItem(
+              Icons.timer_outlined,
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
+            ),
           _buildTabDetailItem(
             Icons.nightlight_round,
             'Night driving allowances: ₹$nightAllowance/- (Applicable once if ride time falls between 11 pm till 6 am)',
@@ -1713,23 +2145,26 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           _buildTabDetailItem(Icons.music_note_rounded, 'Music System'),
         ];
       case 3: // T&C
-        if (widget.isOneWay) {
-          return [
+        final int tcRateVal = _resolvePositiveInt(
+          details?['extraKmRate'],
+          details?['ratePerKm'],
+          currentCar != null
+              ? _getDefaultPerKmRate(
+                currentCar.name,
+                _perKmRates[currentCar.name] ?? currentCar.perKmRate,
+              ).toInt()
+              : 12,
+        );
+        return [
+          _buildTabDetailItem(
+            Icons.speed_rounded,
+            'Extra km rate: ₹$tcRateVal/km',
+          ),
+          if (widget.isOneWay || widget.isAirport)
             _buildTabDetailItem(
               Icons.timer_outlined,
               'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
             ),
-            _buildTabDetailItem(
-              Icons.nightlight_round,
-              'Night driving allowances: ₹$nightAllowance/- (11 PM till 6 AM)',
-            ),
-          ];
-        }
-        return [
-          _buildTabDetailItem(
-            Icons.timer_outlined,
-            'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
-          ),
           _buildTabDetailItem(
             Icons.nightlight_round,
             'Night driving allowances: ₹$nightAllowance/- (11 PM till 6 AM)',

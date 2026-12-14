@@ -83,6 +83,7 @@ class CarService {
     double? dropLng,
     int? days,
     String? state,
+    String? city,
     int? packageHours,
     int? includedKms,
     String? petType,
@@ -105,6 +106,7 @@ class CarService {
         'state': state ?? '',
       };
       if (airportName != null) body['airportName'] = airportName;
+      if (city != null && city.isNotEmpty) body['city'] = city;
       if (oneWayDistance != null) body['oneWayDistance'] = oneWayDistance;
       if (pickupLat != null) body['pickupLat'] = pickupLat;
       if (pickupLng != null) body['pickupLng'] = pickupLng;
@@ -192,5 +194,32 @@ class CarService {
       print('Error fetching rental packages: $e');
     }
     return List<Map<String, dynamic>>.from(defaultRentalPackages);
+  }
+
+  /// Fetches state pricing rules from GET /api/pricing-rules/state
+  static Future<List<Map<String, dynamic>>> getStateRules() async {
+    try {
+      final response = await ApiService.get('/pricing-rules/state');
+      if (response.statusCode == 200) {
+        final dynamic decoded = jsonDecode(response.body);
+        List<dynamic> rawList = [];
+        if (decoded is List) {
+          rawList = decoded;
+        } else if (decoded is Map<String, dynamic>) {
+          if (decoded['rules'] is List) {
+            rawList = decoded['rules'] as List;
+          } else if (decoded['data'] is List) {
+            rawList = decoded['data'] as List;
+          }
+        }
+        return rawList
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+      }
+    } catch (e) {
+      print('Error fetching state rules: $e');
+    }
+    return [];
   }
 }

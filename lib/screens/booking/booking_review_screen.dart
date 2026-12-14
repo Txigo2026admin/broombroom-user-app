@@ -839,8 +839,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildSummaryCard(),
-                  const SizedBox(height: 8),
-                  _buildCancellationPolicy(),
                   const SizedBox(height: 10),
                   _buildContactForm(),
                   const SizedBox(height: 10),
@@ -968,37 +966,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCancellationPolicy() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: kAmberSoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kInputBorder),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.access_time_filled_rounded,
-            color: kAmberDeep,
-            size: 16,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Free cancellation till 1 hr of departure',
-              style: GoogleFonts.outfit(
-                color: kInk,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
             ),
           ),
         ],
@@ -1651,6 +1618,34 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     );
   }
 
+  int _resolvePositiveInt(dynamic primary, dynamic secondary, int fallback) {
+    final p =
+        primary is num
+            ? primary.toInt()
+            : int.tryParse(primary?.toString() ?? '');
+    if (p != null && p > 0) return p;
+    final s =
+        secondary is num
+            ? secondary.toInt()
+            : int.tryParse(secondary?.toString() ?? '');
+    if (s != null && s > 0) return s;
+    return fallback;
+  }
+
+  int _defaultNightAllowanceForCar(String carName) {
+    final c = carName.toLowerCase();
+    if (c.contains('24') || c.contains('25')) return 600;
+    if (c.contains('17')) return 500;
+    if (c.contains('13') || c.contains('traveller') || c.contains('tempo')) {
+      return 450;
+    }
+    if (c.contains('suv+') || c.contains('crysta')) return 350;
+    if (c.contains('suv') || c.contains('ertiga') || c.contains('innova')) {
+      return 300;
+    }
+    return 250;
+  }
+
   Widget _buildInclusionsExclusionsSection() {
     final distance =
         widget.pricingDetails?['includedKms'] ??
@@ -1670,9 +1665,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     }
 
     final rawRate =
+        widget.pricingDetails?['extraKmRate'] ??
         widget.pricingDetails?['perKmRate'] ??
         widget.pricingDetails?['ratePerKm'] ??
-        widget.pricingDetails?['extraKmRate'] ??
         widget.pricingDetails?['perKm'];
     int perKmVal = 0;
     if (rawRate != null) {
@@ -1692,6 +1687,27 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         perKmVal = 12;
       }
     }
+
+    final int extraHourVal = _resolvePositiveInt(
+      widget.pricingDetails?['extraHourRate'],
+      widget.pricingDetails?['hourlyRate'],
+      0,
+    );
+    final int waitingFreeMins = _resolvePositiveInt(
+      widget.pricingDetails?['waitingFreeMins'],
+      null,
+      60,
+    );
+    final int waitingCharge = _resolvePositiveInt(
+      widget.pricingDetails?['waitingChargePerHour'],
+      widget.pricingDetails?['waitingCharge'],
+      150,
+    );
+    final int nightAllowance = _resolvePositiveInt(
+      widget.pricingDetails?['nightAllowanceRate'],
+      widget.pricingDetails?['nightAllowance'],
+      _defaultNightAllowanceForCar(widget.carName),
+    );
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1735,11 +1751,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           const SizedBox(height: 10),
           if (widget.isAirport) ...[
             _buildInclusionPoint(
-              Icons.local_gas_station_rounded,
-              'Fixed Tier Charges (${widget.pricingDetails?['tier'] ?? 'Airport Transfer'})',
-              true,
-            ),
-            _buildInclusionPoint(
               Icons.route_rounded,
               'Total kms: $totalKmsStr included',
               true,
@@ -1770,6 +1781,17 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               'Total kms: $totalKmsStr included',
               true,
             ),
+            _buildInclusionPoint(
+              Icons.currency_rupee_rounded,
+              'Extra km rate: ₹$perKmVal/km',
+              true,
+            ),
+            if ((widget.isRental || !widget.isOneWay) && extraHourVal > 0)
+              _buildInclusionPoint(
+                Icons.schedule_rounded,
+                'Extra hour rate: ₹$extraHourVal/hr',
+                true,
+              ),
           ],
           const SizedBox(height: 8),
           Divider(color: kInputBorder.withValues(alpha: 0.6)),
@@ -1803,29 +1825,95 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          _buildInclusionPoint(
-            Icons.receipt_long_rounded,
-            'Toll / State Tax',
-            false,
+          Builder(
+            builder: (context) {
+              final int toll = _resolvePositiveInt(
+                widget.pricingDetails?['toll'],
+                null,
+                0,
+              );
+              final int stateTax = _resolvePositiveInt(
+                widget.pricingDetails?['stateTax'],
+                null,
+                0,
+              );
+              final int permit = _resolvePositiveInt(
+                widget.pricingDetails?['permit'],
+                null,
+                0,
+              );
+              final int parking = _resolvePositiveInt(
+                widget.pricingDetails?['parking'],
+                null,
+                0,
+              );
+              final int airportEntry = _resolvePositiveInt(
+                widget.pricingDetails?['airportEntry'],
+                null,
+                0,
+              );
+              final int otherCharges = _resolvePositiveInt(
+                widget.pricingDetails?['otherCharges'],
+                null,
+                0,
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildInclusionPoint(
+                    Icons.receipt_long_rounded,
+                    toll > 0 ? 'Toll: ₹$toll' : 'Toll / State Tax',
+                    false,
+                  ),
+                  if (stateTax > 0)
+                    _buildInclusionPoint(
+                      Icons.account_balance_rounded,
+                      'State Tax: ₹$stateTax',
+                      false,
+                    ),
+                  if (permit > 0)
+                    _buildInclusionPoint(
+                      Icons.badge_rounded,
+                      'Permit Charges: ₹$permit',
+                      false,
+                    ),
+                  _buildInclusionPoint(
+                    Icons.account_balance_wallet_rounded,
+                    'GST (5%)',
+                    false,
+                  ),
+                  _buildInclusionPoint(
+                    Icons.local_parking_rounded,
+                    parking > 0
+                        ? 'Parking Charges: ₹$parking'
+                        : 'Parking Charges (as per actuals)',
+                    false,
+                  ),
+                  if (airportEntry > 0)
+                    _buildInclusionPoint(
+                      Icons.flight_rounded,
+                      'Airport Entry: ₹$airportEntry',
+                      false,
+                    ),
+                  if (otherCharges > 0)
+                    _buildInclusionPoint(
+                      Icons.add_circle_outline_rounded,
+                      'Other Charges: ₹$otherCharges',
+                      false,
+                    ),
+                ],
+              );
+            },
           ),
-          _buildInclusionPoint(
-            Icons.account_balance_wallet_rounded,
-            'GST (5%)',
-            false,
-          ),
-          _buildInclusionPoint(
-            Icons.local_parking_rounded,
-            'Parking Charges (as per actuals)',
-            false,
-          ),
-          _buildInclusionPoint(
-            Icons.timer_outlined,
-            'Waiting charges (after ${(widget.pricingDetails?['waitingFreeMins'] as num?)?.toInt() ?? 60} mins of pickup time): ₹${(widget.pricingDetails?['waitingChargePerHour'] ?? widget.pricingDetails?['waitingCharge'] ?? 150).toInt()}/hour',
-            false,
-          ),
+          if (widget.isOneWay || widget.isRental || widget.isAirport)
+            _buildInclusionPoint(
+              Icons.timer_outlined,
+              'Waiting charges (after $waitingFreeMins mins of pickup time): ₹$waitingCharge/hour',
+              false,
+            ),
           _buildInclusionPoint(
             Icons.nightlight_round,
-            'Night driving allowances: ₹${(widget.pricingDetails?['nightAllowance'] ?? 250).toInt()}/- (Applicable once if ride time falls between 11 pm till 6 am)',
+            'Night driving allowances: ₹$nightAllowance/- (Applicable once if ride time falls between 11 pm till 6 am)',
             false,
           ),
         ],
@@ -1938,10 +2026,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               Expanded(
                 child: _buildPayButton(
                   label: 'Pay Advance',
-                  subtitle:
-                      _isFixedAdvance
-                          ? '₹ ${_advancePayableAmount.toStringAsFixed(0)}'
-                          : '$_advancePercentage% • ₹ ${_advancePayableAmount.toStringAsFixed(0)}',
+                  subtitle: '₹ ${_advancePayableAmount.toStringAsFixed(0)}',
                   isPrimary: false,
                   // Only THIS button shows a loader when the user tapped it
                   isLoading: _processingPayment == 'advance',

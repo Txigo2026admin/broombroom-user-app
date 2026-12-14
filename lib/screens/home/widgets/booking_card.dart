@@ -171,7 +171,7 @@ class _BookingCardState extends State<BookingCard> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: kCardBg,
@@ -188,8 +188,8 @@ class _BookingCardState extends State<BookingCard> {
           const SizedBox(height: 10),
           _buildLocations(),
           const SizedBox(height: 8),
-          _buildStopsSection(),
-          const SizedBox(height: 8),
+          // _buildStopsSection(),   // ADD STOPS section disabled
+          // const SizedBox(height: 8),
           _buildDates(context),
           const SizedBox(height: 12),
           _buildExploreButton(),
@@ -515,6 +515,7 @@ class _BookingCardState extends State<BookingCard> {
   }
 
   // ── Add Stops ─────────────────────────────────────────────────────
+  /*
   Widget _buildStopsSection() {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -522,7 +523,16 @@ class _BookingCardState extends State<BookingCard> {
         // Shrink-wrapped button so it doesn't stretch the row
         GestureDetector(
           onTap: () {
-            // TODO: add stops flow
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Add stops is coming soon.',
+                  style: GoogleFonts.outfit(),
+                ),
+                backgroundColor: Colors.black87,
+                duration: const Duration(seconds: 2),
+              ),
+            );
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -571,6 +581,7 @@ class _BookingCardState extends State<BookingCard> {
       ],
     );
   }
+  */
 
   // ── Dates ─────────────────────────────────────────────────────────
   Widget _buildDates(BuildContext context) {

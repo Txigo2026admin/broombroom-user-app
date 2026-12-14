@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'widgets/booking_card.dart';
 import 'widgets/banners_section.dart';
 import 'widgets/expert_section.dart';
@@ -8,6 +9,8 @@ import 'widgets/pet_cab_banner.dart';
 import 'widgets/airport_booking_card.dart';
 import 'widgets/local_booking_card.dart';
 import 'widgets/experience_review_card.dart';
+import '../../data/services/notification_service.dart';
+import '../../data/services/wallet_service.dart';
 import '../../theme/app_theme.dart';
 import '../account/account_screen.dart';
 
@@ -38,6 +41,12 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _prefilledStartTime;
   String? _prefilledEndDate;
   String? _prefilledEndTime;
+  WalletData _walletData = WalletData.empty();
+  bool _hasUnreadWalletNotif = false;
+  List<AppNotification> _unseenAdminNotifs = [];
+
+  bool get _hasAnyUnreadNotif =>
+      _hasUnreadWalletNotif || _unseenAdminNotifs.isNotEmpty;
 
   @override
   void initState() {
@@ -46,10 +55,102 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_selectedNavIndex == 1) {
       _isOneWay = false;
     }
+    _loadNotifications();
     // Show experience review popup if eligible
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkAndShowReviewPopup();
     });
+  }
+
+  Future<void> _loadNotifications() async {
+    await Future.wait([
+      _loadWalletNotifications(),
+      _loadAdminNotifications(),
+    ]);
+  }
+
+  Future<List<AppNotification>> _loadAdminNotifications() async {
+    try {
+      final fetched = await NotificationService.getNotifications(
+        phone: widget.phoneNumber,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final seenIds =
+          (prefs.getStringList('seen_admin_notification_ids') ?? []).toSet();
+      final unseen =
+          fetched.where((n) => n.id.isEmpty || !seenIds.contains(n.id)).toList();
+      if (!mounted) return unseen;
+      setState(() {
+        _unseenAdminNotifs = unseen;
+      });
+      return unseen;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _markAdminNotificationsSeen(List<AppNotification> list) async {
+    if (list.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seenIds =
+          (prefs.getStringList('seen_admin_notification_ids') ?? []).toSet();
+      for (final n in list) {
+        if (n.id.isNotEmpty) seenIds.add(n.id);
+      }
+      await prefs.setStringList(
+        'seen_admin_notification_ids',
+        seenIds.toList(),
+      );
+      if (mounted) {
+        setState(() => _unseenAdminNotifs = []);
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _loadWalletNotifications() async {
+    try {
+      final wallet = await WalletService.getWallet(phone: widget.phoneNumber);
+      final prefs = await SharedPreferences.getInstance();
+      final lastSeenId = prefs.getString('last_seen_wallet_txn_id') ?? '';
+      final latestId =
+          wallet.transactions.isNotEmpty ? wallet.transactions.first.id : '';
+      final bool hasCreditTxn =
+          wallet.transactions.isNotEmpty && wallet.transactions.first.isCredit;
+      final bool hasNew =
+          (latestId.isNotEmpty && latestId != lastSeenId && hasCreditTxn) ||
+          (wallet.transactions.isEmpty &&
+              wallet.balance > 0 &&
+              lastSeenId != 'bal_${wallet.balance.toStringAsFixed(0)}');
+      if (!mounted) return hasNew;
+      setState(() {
+        _walletData = wallet;
+        _hasUnreadWalletNotif = hasNew;
+      });
+      return hasNew;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _markWalletNotificationsSeen(WalletData wallet) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (wallet.transactions.isNotEmpty) {
+        await prefs.setString(
+          'last_seen_wallet_txn_id',
+          wallet.transactions.first.id,
+        );
+      } else if (wallet.balance > 0) {
+        await prefs.setString(
+          'last_seen_wallet_txn_id',
+          'bal_${wallet.balance.toStringAsFixed(0)}',
+        );
+      }
+      if (mounted && _hasUnreadWalletNotif) {
+        setState(() => _hasUnreadWalletNotif = false);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -146,11 +247,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           children: [
             _buildBookingCard(),
-            const SizedBox(height: 8),
             PetCabBanner(phoneNumber: widget.phoneNumber),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             BannersSection(onPackageSelected: _onPackageSelected),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             const ExpertSection(),
           ],
         ),
@@ -300,85 +400,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // ── Notification bell with amber dot ──────────────
               _CircleIconButton(
                 icon: Icons.notifications_none_rounded,
-                onTap: () {
-                  showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (sheetContext) => Container(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.65,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: kCardBg,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(24),
-                        ),
-                      ),
-                      child: SafeArea(
-                        top: false,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(height: 10),
-                            Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: kInputBorder,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Notifications',
-                                      style: GoogleFonts.outfit(
-                                        color: kInk,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Close notifications',
-                                    onPressed: () => Navigator.pop(sheetContext),
-                                    icon: const Icon(Icons.close_rounded),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(20, 24, 20, 32),
-                              child: Column(
-                                children: [
-                                  Icon(
-                                    Icons.notifications_off_outlined,
-                                    color: kInkSoft,
-                                    size: 44,
-                                  ),
-                                  SizedBox(height: 12),
-                                  Text(
-                                    'You have no notifications',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: kInkSoft,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                showDot: true,
+                onTap: () => _showTopNotifications(context),
+                showDot: _hasAnyUnreadNotif,
               ),
               const SizedBox(width: 8),
 
@@ -399,6 +422,233 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _showTopNotifications(BuildContext context) async {
+    final results = await Future.wait([
+      _loadWalletNotifications(),
+      _loadAdminNotifications(),
+    ]);
+    if (!context.mounted) return;
+
+    final bool hasNewWallet = results[0] as bool;
+    final List<AppNotification> adminNotifs =
+        results[1] as List<AppNotification>;
+    final bool showWalletAdded = hasNewWallet || _hasUnreadWalletNotif;
+    final bool hasAny = showWalletAdded || adminNotifs.isNotEmpty;
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Notifications',
+      barrierColor: Colors.black.withValues(alpha: 0.25),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogCtx, anim1, anim2) {
+        return SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 70, 16, 0),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(
+                    maxWidth: 360,
+                    maxHeight: 340,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFFFFFFF), Color(0xFFFFFBF2)],
+                    ),
+                    border: Border.all(
+                      color: kInputBorder.withValues(alpha: 0.8),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kAmber.withValues(alpha: 0.16),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!hasAny)
+                        _buildTopNotifRow(
+                          icon: Icons.notifications_off_outlined,
+                          title: 'No new notifications',
+                          isHighlight: false,
+                          onClose: () => Navigator.pop(dialogCtx),
+                        )
+                      else
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (showWalletAdded)
+                                  _buildTopNotifRow(
+                                    icon: Icons.account_balance_wallet_rounded,
+                                    title: 'Wallet coupon added',
+                                    isHighlight: true,
+                                    onClose: () => Navigator.pop(dialogCtx),
+                                  ),
+                                for (int i = 0; i < adminNotifs.length; i++) ...[
+                                  if (showWalletAdded || i > 0)
+                                    Divider(
+                                      height: 14,
+                                      color: kInputBorder.withValues(
+                                        alpha: 0.5,
+                                      ),
+                                    ),
+                                  _buildTopNotifRow(
+                                    icon: Icons.notifications_active_rounded,
+                                    title: adminNotifs[i].title,
+                                    subtitle: adminNotifs[i].message,
+                                    isHighlight: false,
+                                    isAmber: true,
+                                    onClose:
+                                        (!showWalletAdded && i == 0)
+                                            ? () => Navigator.pop(dialogCtx)
+                                            : null,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim, secAnim, child) {
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, -0.25),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          child: FadeTransition(opacity: anim, child: child),
+        );
+      },
+    );
+
+    if (showWalletAdded) {
+      await _markWalletNotificationsSeen(_walletData);
+    }
+    if (adminNotifs.isNotEmpty) {
+      await _markAdminNotificationsSeen(adminNotifs);
+    }
+  }
+
+  Widget _buildTopNotifRow({
+    required IconData icon,
+    required String title,
+    String subtitle = '',
+    required bool isHighlight,
+    bool isAmber = false,
+    VoidCallback? onClose,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient:
+                isHighlight
+                    ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF66BB6A), Color(0xFF2E7D32)],
+                    )
+                    : (isAmber ? kPrimaryGradient : null),
+            color: (isHighlight || isAmber) ? null : kAmberSoft,
+            border:
+                (isHighlight || isAmber)
+                    ? null
+                    : Border.all(color: kInputBorder),
+          ),
+          child: Icon(
+            icon,
+            color:
+                isHighlight
+                    ? Colors.white
+                    : (isAmber ? kInk : kInkSoft),
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(
+                  color: kInk,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
+                ),
+              ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    color: kInkSoft,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (onClose != null) ...[
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: onClose,
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: kCardBg,
+                shape: BoxShape.circle,
+                border: Border.all(color: kInputBorder),
+              ),
+              child: const Icon(
+                Icons.close_rounded,
+                color: kInkSoft,
+                size: 14,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
