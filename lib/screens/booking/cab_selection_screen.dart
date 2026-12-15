@@ -73,6 +73,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
   final Map<String, double> _includedKms = {};
   final Map<String, Map<String, dynamic>> _pricingDetails = {};
   final Map<String, double> _originalPrices = {};
+  final Map<String, bool> _loadingPrices = {};
   bool _isLoading = true;
   double _distance = 0.0;
   bool _redirectedToOutstation = false;
@@ -97,37 +98,33 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
     Map<String, double> prices = {};
 
     try {
-      // 1. Calculate one-way road distance using exact coordinates or geocoding
+      // 1 & 2. Fetch distance, categories, admin state rules & global settings in parallel
       double oneWayDist =
           (widget.initialDistance != null && widget.initialDistance! > 0)
               ? widget.initialDistance!
               : 0.0;
+
+      final Future<double> distFuture;
       if (widget.isRental) {
-        oneWayDist = (widget.includedKms ?? 50).toDouble();
-        _distance = oneWayDist;
-      } else if (oneWayDist <= 0.0) {
-        try {
-          oneWayDist = await DistanceService.getDistance(
-            widget.from,
-            widget.to,
-            pickupLat: widget.fromLat,
-            pickupLng: widget.fromLng,
-            dropLat: widget.toLat,
-            dropLng: widget.toLng,
-          ).timeout(const Duration(seconds: 10), onTimeout: () => 150.0);
-        } catch (_) {
-          oneWayDist = 0.0;
-        }
-        // For roundtrip, travel distance is 2x one-way
-        _distance = widget.isOneWay ? oneWayDist : (oneWayDist * 2);
+        distFuture = Future.value((widget.includedKms ?? 50).toDouble());
+      } else if (oneWayDist > 0.0) {
+        distFuture = Future.value(oneWayDist);
       } else {
-        _distance = widget.isOneWay ? oneWayDist : (oneWayDist * 2);
+        distFuture = DistanceService.getDistance(
+              widget.from,
+              widget.to,
+              pickupLat: widget.fromLat,
+              pickupLng: widget.fromLng,
+              dropLat: widget.toLat,
+              dropLng: widget.toLng,
+            )
+            .timeout(const Duration(seconds: 10), onTimeout: () => 150.0)
+            .catchError((_) => 0.0);
       }
 
-      // 2. Fetch all categories + admin state rules & global settings in parallel
       final catFuture = CarService.getCarCategories()
           .timeout(const Duration(seconds: 10))
-          .catchError((_) => CarService.getCarCategories());
+          .catchError((_) => CarService.getCarCategories(forceRefresh: true));
       final stateFuture = CarService.getStateRules()
           .timeout(const Duration(seconds: 10))
           .catchError((_) => <Map<String, dynamic>>[]);
@@ -136,14 +133,20 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
           .catchError((_) => <GlobalSetting>[]);
 
       final fetchedResults = await Future.wait([
+        distFuture,
         catFuture,
         stateFuture,
         settingsFuture,
       ]);
-      categories = fetchedResults[0] as List<CarCategory>;
+      oneWayDist = fetchedResults[0] as double;
+      _distance =
+          widget.isRental
+              ? oneWayDist
+              : (widget.isOneWay ? oneWayDist : (oneWayDist * 2));
+      categories = fetchedResults[1] as List<CarCategory>;
       final List<Map<String, dynamic>> stateRules =
-          fetchedResults[1] as List<Map<String, dynamic>>;
-      final rawSettings = fetchedResults[2] as List;
+          fetchedResults[2] as List<Map<String, dynamic>>;
+      final rawSettings = fetchedResults[3] as List;
       final Map<String, dynamic> globalSettingsMap = <String, dynamic>{};
       for (final s in rawSettings) {
         try {
@@ -159,7 +162,50 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             'Trip distance (${(oneWayDist > 0 ? oneWayDist : _distance).toStringAsFixed(1)} km) exceeds 25 km airport limit. Moving to Outstation Oneway Cabs';
       }
 
-      // 3. Fetch prices for each category in parallel
+      // Sort categories before rendering so cards appear in final order immediately
+      final List<String> priorityOrder = [
+        'sedan',
+        'dzire',
+        'etios',
+        'ertiga',
+        'suv',
+        'crysta',
+        'suv+',
+        'luxury',
+        '13',
+        '17',
+        '24',
+        '25',
+        'urbania',
+        'traveller',
+        'tempo',
+      ];
+      categories.sort((a, b) {
+        String nameA = ((a.displayName) + (a.name)).toLowerCase();
+        String nameB = ((b.displayName) + (b.name)).toLowerCase();
+        int indexA = priorityOrder.indexWhere(
+          (element) => nameA.contains(element),
+        );
+        int indexB = priorityOrder.indexWhere(
+          (element) => nameB.contains(element),
+        );
+        if (indexA == -1) indexA = 99;
+        if (indexB == -1) indexB = 99;
+        return indexA.compareTo(indexB);
+      });
+
+      if (mounted && categories.isNotEmpty) {
+        setState(() {
+          _carCategories = categories;
+          _loadingPrices.clear();
+          for (final cat in categories) {
+            _loadingPrices[cat.name] = true;
+          }
+          _isLoading = false;
+        });
+      }
+
+      // 3. Fetch prices for each category in parallel and update each card as it resolves
       final String rideType =
           widget.isRental
               ? 'Rental'
@@ -438,41 +484,17 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                     : (cat.baseFare > 0 ? cat.baseFare : 2500.0);
             _perKmRates[cat.name] = fallbackRate;
             _includedKms[cat.name] = effectiveDist;
+          } finally {
+            if (mounted) {
+              setState(() {
+                _calculatedPrices[cat.name] =
+                    prices[cat.name] ?? _calculatedPrices[cat.name] ?? cat.baseFare;
+                _loadingPrices[cat.name] = false;
+              });
+            }
           }
         }),
       );
-
-      // Sort categories safely
-      final List<String> priorityOrder = [
-        'sedan',
-        'dzire',
-        'etios',
-        'ertiga',
-        'suv',
-        'crysta',
-        'suv+',
-        'luxury',
-        '13',
-        '17',
-        '24',
-        '25',
-        'urbania',
-        'traveller',
-        'tempo',
-      ];
-      categories.sort((a, b) {
-        String nameA = ((a.displayName) + (a.name)).toLowerCase();
-        String nameB = ((b.displayName) + (b.name)).toLowerCase();
-        int indexA = priorityOrder.indexWhere(
-          (element) => nameA.contains(element),
-        );
-        int indexB = priorityOrder.indexWhere(
-          (element) => nameB.contains(element),
-        );
-        if (indexA == -1) indexA = 99;
-        if (indexB == -1) indexB = 99;
-        return indexA.compareTo(indexB);
-      });
     } catch (e) {
       debugPrint('Error in _fetchCarCategories: $e');
     } finally {
@@ -480,6 +502,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
         setState(() {
           _carCategories = categories;
           _calculatedPrices = prices;
+          _loadingPrices.clear();
           _isLoading = false;
         });
         _syncLeadToBackend();
@@ -1121,39 +1144,75 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                       ),
                     ),
                     const SizedBox(height: 2),
-                    // Strikethrough price
-                    Text(
-                      '₹${(_originalPrices[car.name] ?? ((_calculatedPrices[car.name] ?? car.baseFare) * 1.12)).toInt()}',
-                      style: GoogleFonts.outfit(
-                        color: kInkSoft.withValues(alpha: 0.6),
-                        decoration: TextDecoration.lineThrough,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                    // Actual price - BIG
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '₹${(_calculatedPrices[car.name] ?? car.baseFare).toInt()}',
-                        style: GoogleFonts.outfit(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: kAmberDeep,
-                          height: 1.05,
-                        ),
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '+ ₹${((_calculatedPrices[car.name] ?? car.baseFare) * 0.05).toInt()} Taxes and Charges',
-                        style: GoogleFonts.outfit(
-                          color: kInkSoft,
-                          fontSize: 10,
-                        ),
-                      ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child:
+                          (_loadingPrices[car.name] == true)
+                              ? Padding(
+                                key: ValueKey('loading_${car.name}'),
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: kAmberDeep,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Fetching fare...',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: kInkSoft,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                              : Column(
+                                key: ValueKey('price_${car.name}'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Strikethrough price
+                                  Text(
+                                    '₹${(_originalPrices[car.name] ?? ((_calculatedPrices[car.name] ?? car.baseFare) * 1.12)).toInt()}',
+                                    style: GoogleFonts.outfit(
+                                      color: kInkSoft.withValues(alpha: 0.6),
+                                      decoration: TextDecoration.lineThrough,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                  // Actual price - BIG
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '₹${(_calculatedPrices[car.name] ?? car.baseFare).toInt()}',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                        color: kAmberDeep,
+                                        height: 1.05,
+                                      ),
+                                    ),
+                                  ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '+ ₹${((_calculatedPrices[car.name] ?? car.baseFare) * 0.05).toInt()} Taxes and Charges',
+                                      style: GoogleFonts.outfit(
+                                        color: kInkSoft,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                     ),
                   ],
                 ),
@@ -1272,7 +1331,10 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
 
           const SizedBox(height: 8),
           GestureDetector(
-            onTap: () {
+            onTap:
+                (_loadingPrices[car.name] == true)
+                    ? null
+                    : () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -1334,7 +1396,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               ),
               child: Center(
                 child: Text(
-                  'SELECT CAR',
+                  (_loadingPrices[car.name] == true)
+                      ? 'LOADING FARE...'
+                      : 'SELECT CAR',
                   style: GoogleFonts.outfit(
                     color: kInk,
                     fontWeight: FontWeight.w700,

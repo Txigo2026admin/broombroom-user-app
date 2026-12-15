@@ -12,7 +12,21 @@ class CarService {
     CarCategory(id: 'cat-traveller24', name: '24 Seater Traveller', displayName: '24 Seater Traveller', seater: 24, baseFare: 220, perKmRate: 45, status: 'Active'),
   ];
 
-  static Future<List<CarCategory>> getCarCategories() async {
+  static const Duration _cacheTtl = Duration(minutes: 2);
+  static List<CarCategory>? _cachedCategories;
+  static DateTime? _categoriesCachedAt;
+  static List<Map<String, dynamic>>? _cachedStateRules;
+  static DateTime? _stateRulesCachedAt;
+
+  static Future<List<CarCategory>> getCarCategories({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh &&
+        _cachedCategories != null &&
+        _categoriesCachedAt != null &&
+        DateTime.now().difference(_categoriesCachedAt!) < _cacheTtl) {
+      return List<CarCategory>.from(_cachedCategories!);
+    }
     try {
       final response = await ApiService.get('/car-categories');
       if (response.statusCode == 200) {
@@ -61,7 +75,9 @@ class CarService {
           return cat;
         }).toList();
         if (list.isNotEmpty) {
-          return list;
+          _cachedCategories = list;
+          _categoriesCachedAt = DateTime.now();
+          return List<CarCategory>.from(list);
         }
       }
     } catch (e) {
@@ -197,7 +213,17 @@ class CarService {
   }
 
   /// Fetches state pricing rules from GET /api/pricing-rules/state
-  static Future<List<Map<String, dynamic>>> getStateRules() async {
+  static Future<List<Map<String, dynamic>>> getStateRules({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh &&
+        _cachedStateRules != null &&
+        _stateRulesCachedAt != null &&
+        DateTime.now().difference(_stateRulesCachedAt!) < _cacheTtl) {
+      return _cachedStateRules!
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    }
     try {
       final response = await ApiService.get('/pricing-rules/state');
       if (response.statusCode == 200) {
@@ -212,10 +238,13 @@ class CarService {
             rawList = decoded['data'] as List;
           }
         }
-        return rawList
+        final rules = rawList
             .whereType<Map>()
             .map((m) => Map<String, dynamic>.from(m))
             .toList();
+        _cachedStateRules = rules;
+        _stateRulesCachedAt = DateTime.now();
+        return rules.map((m) => Map<String, dynamic>.from(m)).toList();
       }
     } catch (e) {
       print('Error fetching state rules: $e');
