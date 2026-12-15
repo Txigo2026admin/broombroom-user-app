@@ -77,6 +77,12 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   late TextEditingController _stateController;
   late TextEditingController _pincodeController;
   late TextEditingController _phoneController;
+  final TextEditingController _alternateEmailController =
+      TextEditingController();
+  final TextEditingController _gstCompanyController = TextEditingController();
+  final TextEditingController _gstPinController = TextEditingController();
+  bool _showAlternateEmail = false;
+  bool _showGstFields = false;
   String _displayDialCode = '+91';
 
   // Dynamic Add-on States (loaded from Admin /api/addons)
@@ -429,13 +435,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     return baseFareAdvance + _addonsTotal;
   }
 
-  double get _payableAmount {
-    if (_payFullAmount) {
-      return _finalPrice;
-    }
-    return _advancePayableAmount;
-  }
-
   // Tracks WHICH pay button is currently processing: 'advance', 'full' or null.
   // Using a single nullable value ensures only the tapped button shows a loader
   // and the other button stays idle (but disabled).
@@ -450,6 +449,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     _stateController.dispose();
     _pincodeController.dispose();
     _phoneController.dispose();
+    _alternateEmailController.dispose();
+    _gstCompanyController.dispose();
+    _gstPinController.dispose();
     _couponController.dispose();
     super.dispose();
   }
@@ -509,11 +511,19 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       _processingPayment = payFull ? 'full' : 'advance';
     });
 
-    final double advanceAmount = _payableAmount;
-    final double dueAmount = (_finalPrice - advanceAmount).clamp(
-      0,
-      double.infinity,
+    final double configuredAdvance = _advancePayableAmount;
+    final double fullTotalWithCharges = double.parse(
+      (_finalPrice + (_finalPrice * 0.05) + (_finalPrice * 0.03))
+          .toStringAsFixed(2),
     );
+    final double bookingFare = payFull ? fullTotalWithCharges : _finalPrice;
+    final double bookingAdvance = configuredAdvance;
+    final double dueAmount =
+        payFull
+            ? 0.0
+            : (_finalPrice - configuredAdvance).clamp(0, double.infinity);
+    final double payableBaseForPending = payFull ? _finalPrice : configuredAdvance;
+    final double? rideAdvanceOverride = payFull ? fullTotalWithCharges : null;
 
     final String chosenCarCategory =
         _includePet
@@ -558,6 +568,19 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       petFriendly: _includePet,
       petCount: _petCount,
       source: 'BroomBoom App',
+      searchDetails: () {
+        final altEmail = _alternateEmailController.text.trim();
+        final gstCompany = _gstCompanyController.text.trim();
+        final gstPin = _gstPinController.text.trim();
+        if (altEmail.isEmpty && gstCompany.isEmpty && gstPin.isEmpty) {
+          return null;
+        }
+        return {
+          if (altEmail.isNotEmpty) 'alternateEmail': altEmail,
+          if (gstCompany.isNotEmpty) 'gstCompanyName': gstCompany,
+          if (gstPin.isNotEmpty) 'gstPin': gstPin,
+        };
+      }(),
       addons: () {
         final Map<String, dynamic> addonMap = {
           'petAllowance': _includePet,
@@ -636,8 +659,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         }
         return 4;
       }(),
-      fare: _finalPrice,
-      advance: advanceAmount,
+      fare: bookingFare,
+      advance: bookingAdvance,
+      rideAdvance: rideAdvanceOverride,
       dueFare: dueAmount,
       addonAmount: _addonsTotal,
       status: 'Pending',
@@ -663,7 +687,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       }
 
       // If "Book at ₹0" was chosen:
-      if (advanceAmount <= 0) {
+      if (!payFull && bookingAdvance <= 0) {
         setState(() {
           _processingPayment = null;
         });
@@ -710,7 +734,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 (context) => PaymentPendingScreen(
                   booking: createdBooking,
                   phoneNumber: widget.phoneNumber,
-                  payableAdvance: advanceAmount,
+                  payableAdvance: payableBaseForPending,
                 ),
           ),
         );
@@ -751,7 +775,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   paidAmount:
                       statusRes.paidAmount > 0
                           ? statusRes.paidAmount
-                          : advanceAmount,
+                          : (payFull ? fullTotalWithCharges : bookingAdvance),
                   paymentMethod: statusRes.paymentMethod ?? 'Cashfree',
                   phoneNumber: widget.phoneNumber,
                 ),
@@ -766,7 +790,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 (context) => PaymentPendingScreen(
                   booking: statusRes.booking ?? createdBooking,
                   phoneNumber: widget.phoneNumber,
-                  payableAdvance: advanceAmount,
+                  payableAdvance: payableBaseForPending,
                 ),
           ),
         );
@@ -1106,11 +1130,71 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              _buildFormButton(Icons.add_rounded, 'Alternate Email'),
+              _buildFormButton(
+                _showAlternateEmail ? Icons.remove_rounded : Icons.add_rounded,
+                'Alternate Email',
+                isActive: _showAlternateEmail,
+                onTap: () {
+                  setState(() {
+                    _showAlternateEmail = !_showAlternateEmail;
+                  });
+                },
+              ),
               const SizedBox(width: 8),
-              _buildFormButton(Icons.add_rounded, 'Add GST'),
+              _buildFormButton(
+                _showGstFields ? Icons.remove_rounded : Icons.add_rounded,
+                'Add GST',
+                isActive: _showGstFields,
+                onTap: () {
+                  setState(() {
+                    _showGstFields = !_showGstFields;
+                  });
+                },
+              ),
             ],
           ),
+          if (_showAlternateEmail) ...[
+            const SizedBox(height: 8),
+            _buildTextField(
+              'Alternate Email ID',
+              _alternateEmailController,
+              keyboardType: TextInputType.emailAddress,
+            ),
+          ],
+          if (_showGstFields) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: kAmberSoft.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: kInputBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'GST DETAILS',
+                    style: GoogleFonts.outfit(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: kAmberDeep,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildTextField('Company Name', _gstCompanyController),
+                  const SizedBox(height: 8),
+                  _buildTextField(
+                    'GSTIN / GST Pin',
+                    _gstPinController,
+                    maxLength: 15,
+                    textCapitalization: TextCapitalization.characters,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1121,6 +1205,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     TextEditingController controller, {
     TextInputType? keyboardType,
     int? maxLength,
+    TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -1133,6 +1218,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         controller: controller,
         keyboardType: keyboardType,
         maxLength: maxLength,
+        textCapitalization: textCapitalization,
         style: GoogleFonts.outfit(
           color: kInk,
           fontWeight: FontWeight.w500,
@@ -1151,18 +1237,23 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     );
   }
 
-  Widget _buildFormButton(IconData icon, String label) {
+  Widget _buildFormButton(
+    IconData icon,
+    String label, {
+    required VoidCallback onTap,
+    bool isActive = false,
+  }) {
     return Expanded(
       child: Container(
         decoration: BoxDecoration(
-          color: kAmberSoft,
+          color: isActive ? kAmber.withValues(alpha: 0.18) : kAmberSoft,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: kInputBorder),
+          border: Border.all(color: isActive ? kAmberDeep : kInputBorder),
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () {},
+            onTap: onTap,
             borderRadius: BorderRadius.circular(10),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1956,6 +2047,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
   Widget _buildBottomPaymentBar() {
     final bool isProcessing = _processingPayment != null;
+    const double notchHeight = 7.5;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -2019,7 +2111,79 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
+          // UPDATED: single-line professional speech-bubble banner
+          // with a downward pointer triangle pointing to the selected button
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final double fullWidth = constraints.maxWidth;
+              return TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: _payFullAmount ? 1.0 : 0.0),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, t, child) {
+                  final double leftCenter = (fullWidth - 8.0) / 4.0;
+                  final double rightCenter = fullWidth - leftCenter;
+                  final double notchCenterX =
+                      leftCenter + (rightCenter - leftCenter) * t;
+                  return CustomPaint(
+                    painter: _BannerNotchPainter(
+                      notchCenterX: notchCenterX,
+                      notchHeight: notchHeight,
+                      notchWidth: 16.0,
+                      radius: 10.0,
+                    ),
+                    child: child!,
+                  );
+                },
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(10, 7, 10, 7 + notchHeight),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3.5),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFD1F2EB),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _payFullAmount
+                              ? Icons.verified_rounded
+                              : Icons.shield_outlined,
+                          size: 13,
+                          color: const Color(0xFF00695C),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: FittedBox(
+                            key: ValueKey(_payFullAmount),
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _payFullAmount
+                                  ? 'Pay the complete booking amount now and travel hassle free'
+                                  : 'Pay ₹ ${_advancePayableAmount.toStringAsFixed(0)} now • Remaining ₹ ${(_finalPrice - _advancePayableAmount).clamp(0.0, double.infinity).toStringAsFixed(0)} during trip',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: GoogleFonts.outfit(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF00695C),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 4),
           Row(
             children: [
               // LEFT → Advance (fixed ₹ or % set by admin)
@@ -2027,14 +2191,17 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 child: _buildPayButton(
                   label: 'Pay Advance',
                   subtitle: '₹ ${_advancePayableAmount.toStringAsFixed(0)}',
-                  isPrimary: false,
+                  isPrimary: !_payFullAmount,
                   // Only THIS button shows a loader when the user tapped it
                   isLoading: _processingPayment == 'advance',
                   // Both buttons are disabled while any payment is in progress
                   onTap:
                       isProcessing
                           ? null
-                          : () => _handleConfirmBooking(payFull: false),
+                          : () {
+                            setState(() => _payFullAmount = false);
+                            _handleConfirmBooking(payFull: false);
+                          },
                 ),
               ),
               const SizedBox(width: 8),
@@ -2043,13 +2210,16 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                 child: _buildPayButton(
                   label: 'Pay Full Amount',
                   subtitle: '₹ ${_finalPrice.toStringAsFixed(0)}',
-                  isPrimary: true,
+                  isPrimary: _payFullAmount,
                   // Only THIS button shows a loader when the user tapped it
                   isLoading: _processingPayment == 'full',
                   onTap:
                       isProcessing
                           ? null
-                          : () => _handleConfirmBooking(payFull: true),
+                          : () {
+                            setState(() => _payFullAmount = true);
+                            _handleConfirmBooking(payFull: true);
+                          },
                 ),
               ),
             ],
@@ -2127,5 +2297,79 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         ),
       ),
     );
+  }
+}
+
+/// Draws the rounded info banner with a downward speech-bubble triangle
+/// pointing directly to the selected Pay button.
+class _BannerNotchPainter extends CustomPainter {
+  final double notchCenterX;
+  final double notchHeight;
+  final double notchWidth;
+  final double radius;
+
+  _BannerNotchPainter({
+    required this.notchCenterX,
+    required this.notchHeight,
+    required this.notchWidth,
+    required this.radius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double totalH = size.height;
+    final double boxH = totalH - notchHeight;
+    final double halfNotch = notchWidth / 2.0;
+
+    final double cx = notchCenterX.clamp(
+      radius + halfNotch + 2.0,
+      w - radius - halfNotch - 2.0,
+    );
+
+    final RRect rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, w, boxH),
+      Radius.circular(radius),
+    );
+    final Path boxPath = Path()..addRRect(rrect);
+
+    final Path notchPath =
+        Path()
+          ..moveTo(cx - halfNotch, boxH)
+          ..lineTo(cx, boxH + notchHeight)
+          ..lineTo(cx + halfNotch, boxH)
+          ..close();
+
+    final Path bannerPath = Path.combine(
+      PathOperation.union,
+      boxPath,
+      notchPath,
+    );
+
+    final Paint fillPaint =
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFE8F8F5), Color(0xFFF3FCFA)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ).createShader(Rect.fromLTWH(0, 0, w, totalH))
+          ..style = PaintingStyle.fill;
+
+    final Paint borderPaint =
+        Paint()
+          ..color = const Color(0xFFB2DFDB)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0;
+
+    canvas.drawPath(bannerPath, fillPaint);
+    canvas.drawPath(bannerPath, borderPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BannerNotchPainter oldDelegate) {
+    return oldDelegate.notchCenterX != notchCenterX ||
+        oldDelegate.notchHeight != notchHeight ||
+        oldDelegate.notchWidth != notchWidth ||
+        oldDelegate.radius != radius;
   }
 }

@@ -774,9 +774,15 @@ class _BookingCardState extends State<BookingCard> {
         width: double.infinity,
         height: 48,
         decoration: BoxDecoration(
-          gradient: kPrimaryGradient,
+          color: const Color(0xFFFBBF24), // amber-400 (matches web search button)
           borderRadius: BorderRadius.circular(14),
-          boxShadow: kButtonShadow(),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFBBF24).withValues(alpha: 0.40),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Center(
           child: Row(
@@ -785,14 +791,18 @@ class _BookingCardState extends State<BookingCard> {
               Text(
                 'EXPLORE CABS',
                 style: GoogleFonts.outfit(
-                  color: kInk,
+                  color: const Color(0xFF020617), // slate-950
                   fontWeight: FontWeight.w700,
                   fontSize: 15.5,
                   letterSpacing: 0.8,
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_rounded, color: kInk, size: 20),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: Color(0xFF020617), // slate-950
+                size: 20,
+              ),
             ],
           ),
         ),

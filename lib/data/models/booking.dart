@@ -36,6 +36,7 @@ class Booking {
   final bool allocateOurPilot;
   final double fare;
   final double advance;
+  final double? rideAdvance;
   final double dueFare;
   final double addonAmount;
   final double paidAmount;
@@ -85,6 +86,7 @@ class Booking {
     this.allocateOurPilot = false,
     required this.fare,
     this.advance = 0,
+    this.rideAdvance,
     this.dueFare = 0,
     this.addonAmount = 0,
     this.paidAmount = 0,
@@ -134,6 +136,7 @@ class Booking {
       'allocateOurPilot': allocateOurPilot,
       'fare': fare,
       'advance': advance,
+      if (rideAdvance != null) 'rideAdvance': rideAdvance,
       'dueFare': dueFare,
       'addonAmount': addonAmount,
       'driverName': driverName,
