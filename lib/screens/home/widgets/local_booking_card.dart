@@ -7,6 +7,7 @@ import '../../booking/cab_selection_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/services/booking_service.dart';
 import '../../../data/services/car_service.dart';
+import 'experience_review_card.dart';
 
 class LocalBookingCard extends StatefulWidget {
   final String? phoneNumber;
@@ -109,7 +110,11 @@ class _LocalBookingCardState extends State<LocalBookingCard> {
               phoneNumber: widget.phoneNumber ?? '919243424225',
             ),
       ),
-    );
+    ).then((_) {
+      if (mounted) {
+        ExperienceReviewCard.checkAndShowPopup(context);
+      }
+    });
   }
 
   @override

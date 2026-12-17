@@ -9,6 +9,7 @@ import '../../../theme/app_theme.dart';
 import '../../../data/models/airport.dart';
 import '../../../data/services/distance_service.dart';
 import '../../../data/services/booking_service.dart';
+import 'experience_review_card.dart';
 
 class AirportBookingCard extends StatefulWidget {
   final String? phoneNumber;
@@ -188,7 +189,11 @@ class _AirportBookingCardState extends State<AirportBookingCard> {
               phoneNumber: widget.phoneNumber ?? '919243424225',
             ),
       ),
-    );
+    ).then((_) {
+      if (mounted) {
+        ExperienceReviewCard.checkAndShowPopup(context);
+      }
+    });
   }
 
   void _onTerminalChipTapped(String terminal) {

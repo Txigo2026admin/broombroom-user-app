@@ -8,7 +8,6 @@ import 'widgets/bottom_nav.dart';
 import 'widgets/pet_cab_banner.dart';
 import 'widgets/airport_booking_card.dart';
 import 'widgets/local_booking_card.dart';
-import 'widgets/experience_review_card.dart';
 import '../../data/services/notification_service.dart';
 import '../../data/services/wallet_service.dart';
 import '../../theme/app_theme.dart';
@@ -56,10 +55,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _isOneWay = false;
     }
     _loadNotifications();
-    // Show experience review popup if eligible
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAndShowReviewPopup();
-    });
   }
 
   Future<void> _loadNotifications() async {
@@ -190,13 +185,6 @@ class _HomeScreenState extends State<HomeScreen> {
         curve: Curves.easeOutCubic,
       );
     }
-  }
-
-  void _checkAndShowReviewPopup() {
-    Future.delayed(const Duration(milliseconds: 1200), () {
-      if (!mounted) return;
-      ExperienceReviewCard.checkAndShowPopup(context);
-    });
   }
 
   String _getAppBarTitle() {

@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/booking_steps_bar.dart';
 import 'thank_you_screen.dart';
 import 'payment_pending_screen.dart';
+import 'widgets/instant_discount_dialog.dart';
 
 class BookingReviewScreen extends StatefulWidget {
   final String from;
@@ -101,9 +102,12 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
   // Coupon & Price State
   late double _basePrice;
+  int _instantSavedAmount = 0;
   double _discount = 0;
   String _appliedCoupon = '';
   final TextEditingController _couponController = TextEditingController();
+
+  int get _totalSavedAmount => _instantSavedAmount + _discount.toInt();
 
   String? get _resolvedDistance {
     if (widget.distance != null && widget.distance! > 0) {
@@ -163,6 +167,25 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
     _loadUserData();
     _loadAddons();
+
+    final double effectiveOriginal =
+        (widget.originalPrice != null && widget.originalPrice! > rawPrice)
+            ? widget.originalPrice!
+            : (rawPrice * 1.12);
+    _instantSavedAmount =
+        (effectiveOriginal.toInt() - rawPrice.toInt()).clamp(0, 999999);
+    if (_instantSavedAmount > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 220), () {
+          if (!mounted) return;
+          InstantDiscountDialog.show(
+            context,
+            savedAmount: _instantSavedAmount,
+            updatedFare: _fullWithCharges,
+          );
+        });
+      });
+    }
   }
 
   String _extractPincode(String address) {
@@ -435,6 +458,14 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     return baseFareAdvance + _addonsTotal;
   }
 
+  double get _fullTaxAndGatewayCharges => (_finalPrice * 0.08).ceilToDouble();
+
+  int get _advanceWithFullCharges =>
+      (_advancePayableAmount + _fullTaxAndGatewayCharges).ceil();
+
+  int get _fullWithCharges =>
+      (_finalPrice + _fullTaxAndGatewayCharges).ceil();
+
   // Tracks WHICH pay button is currently processing: 'advance', 'full' or null.
   // Using a single nullable value ensures only the tapped button shows a loader
   // and the other button stays idle (but disabled).
@@ -512,10 +543,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     });
 
     final double configuredAdvance = _advancePayableAmount;
-    final double fullTotalWithCharges = double.parse(
-      (_finalPrice + (_finalPrice * 0.05) + (_finalPrice * 0.03))
-          .toStringAsFixed(2),
-    );
+    final double fullTotalWithCharges = _fullWithCharges.toDouble();
+    final double advanceWithFullCharges = _advanceWithFullCharges.toDouble();
     final double bookingFare = payFull ? fullTotalWithCharges : _finalPrice;
     final double bookingAdvance = configuredAdvance;
     final double dueAmount =
@@ -523,7 +552,10 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
             ? 0.0
             : (_finalPrice - configuredAdvance).clamp(0, double.infinity);
     final double payableBaseForPending = payFull ? _finalPrice : configuredAdvance;
-    final double? rideAdvanceOverride = payFull ? fullTotalWithCharges : null;
+    final double? rideAdvanceOverride =
+        payFull
+            ? fullTotalWithCharges
+            : (configuredAdvance > 0 ? advanceWithFullCharges : null);
 
     final String chosenCarCategory =
         _includePet
@@ -775,7 +807,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   paidAmount:
                       statusRes.paidAmount > 0
                           ? statusRes.paidAmount
-                          : (payFull ? fullTotalWithCharges : bookingAdvance),
+                          : (payFull ? fullTotalWithCharges : advanceWithFullCharges),
                   paymentMethod: statusRes.paymentMethod ?? 'Cashfree',
                   phoneNumber: widget.phoneNumber,
                 ),
@@ -2085,22 +2117,56 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                     size: 15,
                     color: kInkSoft,
                   ),
+                  if (_totalSavedAmount > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0E7C3A),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: Colors.white,
+                            size: 10,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            'SAVE ₹$_totalSavedAmount',
+                            style: GoogleFonts.outfit(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 9.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (_discount > 0)
+                  if (_totalSavedAmount > 0)
                     Text(
-                      '₹ ${_basePrice.toStringAsFixed(0)}',
+                      '₹ ${_fullWithCharges + _totalSavedAmount}',
                       style: GoogleFonts.outfit(
                         fontSize: 12,
                         color: kInkSoft.withValues(alpha: 0.6),
                         decoration: TextDecoration.lineThrough,
+                        decorationColor: const Color(0xFFE53935),
+                        decorationThickness: 2.0,
                       ),
                     ),
                   Text(
-                    '₹ ${_finalPrice.toStringAsFixed(0)}',
+                    '₹ $_fullWithCharges',
                     style: GoogleFonts.outfit(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -2165,7 +2231,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                             child: Text(
                               _payFullAmount
                                   ? 'Pay the complete booking amount now and travel hassle free'
-                                  : 'Pay ₹ ${_advancePayableAmount.toStringAsFixed(0)} now • Remaining ₹ ${(_finalPrice - _advancePayableAmount).clamp(0.0, double.infinity).toStringAsFixed(0)} during trip',
+                                  : 'Pay ₹ $_advanceWithFullCharges now • Remaining ₹ ${(_finalPrice - _advancePayableAmount).clamp(0.0, double.infinity).ceil()} during trip',
                               maxLines: 1,
                               softWrap: false,
                               style: GoogleFonts.outfit(
@@ -2190,7 +2256,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               Expanded(
                 child: _buildPayButton(
                   label: 'Pay Advance',
-                  subtitle: '₹ ${_advancePayableAmount.toStringAsFixed(0)}',
+                  subtitle: '₹ $_advanceWithFullCharges',
                   isPrimary: !_payFullAmount,
                   // Only THIS button shows a loader when the user tapped it
                   isLoading: _processingPayment == 'advance',
@@ -2209,7 +2275,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               Expanded(
                 child: _buildPayButton(
                   label: 'Pay Full Amount',
-                  subtitle: '₹ ${_finalPrice.toStringAsFixed(0)}',
+                  subtitle: '₹ $_fullWithCharges',
                   isPrimary: _payFullAmount,
                   // Only THIS button shows a loader when the user tapped it
                   isLoading: _processingPayment == 'full',

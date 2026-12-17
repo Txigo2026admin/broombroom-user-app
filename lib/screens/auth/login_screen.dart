@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:country_picker/country_picker.dart';
+import 'package:smart_auth/smart_auth.dart';
 import '../../utils/url_launcher_helper.dart';
 import 'otp_verification_screen.dart';
 import '../home/home_screen.dart';
@@ -27,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool _isLoading = false;
   bool _isGoogleLoading = false;
   bool _agreeToTerms = false;
+  bool _phoneHintRequested = false;
   Country _selectedCountry = Country.parse('IN');
 
   // Hover states
@@ -83,7 +86,52 @@ class _LoginScreenState extends State<LoginScreen>
   )..repeat();
 
   @override
+  void initState() {
+    super.initState();
+    _phoneFocus.addListener(_onPhoneFocusChange);
+  }
+
+  void _onPhoneFocusChange() {
+    if (_phoneFocus.hasFocus &&
+        !_phoneHintRequested &&
+        _phoneController.text.trim().isEmpty) {
+      _phoneHintRequested = true;
+      _requestPhoneNumberHint();
+    }
+  }
+
+  Future<void> _requestPhoneNumberHint() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final res = await SmartAuth.instance.requestPhoneNumberHint();
+      if (!mounted || !res.hasData) return;
+      final raw = res.data ?? '';
+      var digits = raw.replaceAll(RegExp(r'\D'), '');
+      if (_isIndia) {
+        if (digits.length == 12 && digits.startsWith('91')) {
+          digits = digits.substring(2);
+        } else if (digits.length == 11 && digits.startsWith('0')) {
+          digits = digits.substring(1);
+        } else if (digits.length > 10) {
+          digits = digits.substring(digits.length - 10);
+        }
+      }
+      if (digits.isNotEmpty) {
+        setState(() {
+          _phoneController.text = digits;
+          _phoneController.selection = TextSelection.collapsed(
+            offset: digits.length,
+          );
+        });
+      }
+    } catch (e) {
+      debugPrint('Phone number hint failed: $e');
+    }
+  }
+
+  @override
   void dispose() {
+    _phoneFocus.removeListener(_onPhoneFocusChange);
     _controller.dispose();
     _floatController.dispose();
     _shimmerController.dispose();
@@ -722,6 +770,7 @@ class _LoginScreenState extends State<LoginScreen>
       controller: _phoneController,
       focusNode: _phoneFocus,
       keyboardType: TextInputType.phone,
+      autofillHints: const [AutofillHints.telephoneNumberNational],
       inputFormatters: [
         FilteringTextInputFormatter.digitsOnly,
         LengthLimitingTextInputFormatter(15),

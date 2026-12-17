@@ -1112,36 +1112,50 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                       ],
                     ),
                     const SizedBox(height: 3),
-                    // 11% OFF badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kAmberSoft,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: kInputBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            color: kAmberDeep,
-                            size: 10,
+                    // SAVE ₹amount badge
+                    Builder(
+                      builder: (context) {
+                        final double actual =
+                            _calculatedPrices[car.name] ?? car.baseFare;
+                        final double original =
+                            _originalPrices[car.name] ?? (actual * 1.12);
+                        final int savedAmount =
+                            (original.toInt() - actual.toInt()).clamp(0, 999999);
+                        final String badgeText =
+                            (_loadingPrices[car.name] == true ||
+                                    savedAmount <= 0)
+                                ? 'SAVE'
+                                : 'SAVE ₹$savedAmount';
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
                           ),
-                          const SizedBox(width: 3),
-                          Text(
-                            '11% OFF',
-                            style: GoogleFonts.outfit(
-                              color: kInk,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 9.5,
-                            ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0E7C3A),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                        ],
-                      ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                color: Colors.white,
+                                size: 10,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                badgeText,
+                                style: GoogleFonts.outfit(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 9.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 2),
                     AnimatedSwitcher(
@@ -1183,6 +1197,8 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                                     style: GoogleFonts.outfit(
                                       color: kInkSoft.withValues(alpha: 0.6),
                                       decoration: TextDecoration.lineThrough,
+                                      decorationColor: const Color(0xFFE53935),
+                                      decorationThickness: 2.0,
                                       fontSize: 11.5,
                                     ),
                                   ),
@@ -1204,7 +1220,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerLeft,
                                     child: Text(
-                                      '+ ₹${((_calculatedPrices[car.name] ?? car.baseFare) * 0.05).toInt()} Taxes and Charges',
+                                      '+ ₹${((_calculatedPrices[car.name] ?? car.baseFare) * 0.08).ceil()} Taxes and Charges',
                                       style: GoogleFonts.outfit(
                                         color: kInkSoft,
                                         fontSize: 10,

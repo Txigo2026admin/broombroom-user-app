@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:smart_auth/smart_auth.dart';
 import '../../data/services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../home/home_screen.dart';
@@ -79,6 +81,23 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     for (var i = 0; i < _otpLength; i++) {
       _otpFocusNodes[i].addListener(_onBoxFocusChange);
     }
+    _startSmsOtpListener();
+  }
+
+  Future<void> _startSmsOtpListener() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final res = await SmartAuth.instance.getSmsWithUserConsentApi(
+        matcher: r'\b\d{4}\b',
+      );
+      if (!mounted) return;
+      final code = res.data?.code;
+      if (res.hasData && code != null && code.length == _otpLength) {
+        _fillOtp(code);
+      }
+    } catch (e) {
+      debugPrint('SMS OTP auto-fetch error: $e');
+    }
   }
 
   void _onBoxFocusChange() {
@@ -88,6 +107,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   void dispose() {
     _resendTimer?.cancel();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      SmartAuth.instance.removeUserConsentApiListener();
+    }
     for (final node in _otpFocusNodes) {
       node.removeListener(_onBoxFocusChange);
       node.dispose();
@@ -203,6 +225,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       if (res.success) {
         _startResendTimer();
         _clearOtp();
+        _startSmsOtpListener();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(res.message ?? 'New 4-digit OTP sent to your phone!'),
@@ -312,9 +335,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildOtpInputFields() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(_otpLength, (index) {
+    return AutofillGroup(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(_otpLength, (index) {
         final isFilled = _otpControllers[index].text.isNotEmpty;
         final isFocused = _otpFocusNodes[index].hasFocus;
 
@@ -357,6 +381,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               controller: _otpControllers[index],
               focusNode: _otpFocusNodes[index],
               autofocus: index == 0,
+              autofillHints:
+                  index == 0 ? const [AutofillHints.oneTimeCode] : null,
               keyboardType: TextInputType.number,
               textInputAction:
                   index == _otpLength - 1
@@ -389,6 +415,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ),
         );
       }),
+      ),
     );
   }
 

@@ -6,6 +6,7 @@ import '../../../widgets/city_autocomplete_field.dart';
 import '../../booking/cab_selection_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../../../data/services/booking_service.dart';
+import 'experience_review_card.dart';
 
 class BookingCard extends StatefulWidget {
   final bool isOneWay;
@@ -408,7 +409,11 @@ class _BookingCardState extends State<BookingCard> {
               phoneNumber: widget.phoneNumber,
             ),
       ),
-    );
+    ).then((_) {
+      if (mounted) {
+        ExperienceReviewCard.checkAndShowPopup(context);
+      }
+    });
   }
 
   // ── Locations ─────────────────────────────────────────────────────
