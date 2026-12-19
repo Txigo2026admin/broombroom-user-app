@@ -242,7 +242,7 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
               petType: widget.petType,
               carryingPet: widget.petType != null,
               addons: widget.petType != null ? {'petAllowance': true} : null,
-            ).timeout(const Duration(seconds: 4));
+            ).timeout(const Duration(seconds: 15));
 
             if (result['success'] == true &&
                 result['fare'] != null &&
@@ -286,6 +286,28 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                           : 'Roundtrip',
                 );
                 if (matchingRule != null) {
+                  if (!widget.isAirport || _redirectedToOutstation) {
+                    final ruleExtraKm = _resolvePositiveInt(
+                      matchingRule['extraKmRate'],
+                      matchingRule['ratePerKm'],
+                      0,
+                    );
+                    if (ruleExtraKm > 0) {
+                      enriched['extraKmRate'] = ruleExtraKm;
+                    }
+                    if (!widget.isOneWay &&
+                        !widget.isRental &&
+                        !_redirectedToOutstation) {
+                      final ruleExtraHr = _resolvePositiveInt(
+                        matchingRule['extraHourRate'],
+                        matchingRule['hourlyRate'],
+                        0,
+                      );
+                      if (ruleExtraHr > 0) {
+                        enriched['extraHourRate'] = ruleExtraHr;
+                      }
+                    }
+                  }
                   if (_resolvePositiveInt(
                         enriched['nightAllowance'],
                         null,
@@ -422,25 +444,26 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                 _includedKms[cat.name] = widget.isOneWay ? 150.0 : 300.0;
               }
 
+              final activeDetails = _pricingDetails[cat.name] ?? details;
               double rate = 0.0;
               if (widget.isAirport &&
                   !_redirectedToOutstation &&
                   result['redirectedToOutstation'] != true &&
-                  details != null &&
-                  details['extraKmRate'] != null) {
-                rate = (details['extraKmRate'] as num).toDouble();
-              } else if (details != null &&
-                  details['extraKmRate'] != null &&
-                  (details['extraKmRate'] as num) > 0) {
-                rate = (details['extraKmRate'] as num).toDouble();
-              } else if (details != null &&
-                  details['ratePerKm'] != null &&
-                  (details['ratePerKm'] as num) > 0) {
-                rate = (details['ratePerKm'] as num).toDouble();
-              } else if (details != null &&
-                  details['perKm'] != null &&
-                  (details['perKm'] as num) > 0) {
-                rate = (details['perKm'] as num).toDouble();
+                  activeDetails != null &&
+                  activeDetails['extraKmRate'] != null) {
+                rate = (activeDetails['extraKmRate'] as num).toDouble();
+              } else if (activeDetails != null &&
+                  activeDetails['extraKmRate'] != null &&
+                  (activeDetails['extraKmRate'] as num) > 0) {
+                rate = (activeDetails['extraKmRate'] as num).toDouble();
+              } else if (activeDetails != null &&
+                  activeDetails['ratePerKm'] != null &&
+                  (activeDetails['ratePerKm'] as num) > 0) {
+                rate = (activeDetails['ratePerKm'] as num).toDouble();
+              } else if (activeDetails != null &&
+                  activeDetails['perKm'] != null &&
+                  (activeDetails['perKm'] as num) > 0) {
+                rate = (activeDetails['perKm'] as num).toDouble();
               }
               _perKmRates[cat.name] =
                   rate > 0
@@ -488,7 +511,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
             if (mounted) {
               setState(() {
                 _calculatedPrices[cat.name] =
-                    prices[cat.name] ?? _calculatedPrices[cat.name] ?? cat.baseFare;
+                    prices[cat.name] ??
+                    _calculatedPrices[cat.name] ??
+                    cat.baseFare;
                 _loadingPrices[cat.name] = false;
               });
             }
@@ -1119,8 +1144,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                             _calculatedPrices[car.name] ?? car.baseFare;
                         final double original =
                             _originalPrices[car.name] ?? (actual * 1.12);
-                        final int savedAmount =
-                            (original.toInt() - actual.toInt()).clamp(0, 999999);
+                        final int savedAmount = (original.toInt() -
+                                actual.toInt())
+                            .clamp(0, 999999);
                         final String badgeText =
                             (_loadingPrices[car.name] == true ||
                                     savedAmount <= 0)
@@ -1164,7 +1190,9 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                           (_loadingPrices[car.name] == true)
                               ? Padding(
                                 key: ValueKey('loading_${car.name}'),
-                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
                                 child: Row(
                                   children: [
                                     const SizedBox(
@@ -1351,57 +1379,63 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
                 (_loadingPrices[car.name] == true)
                     ? null
                     : () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder:
-                      (context) => BookingReviewScreen(
-                        from: widget.from,
-                        to: widget.to,
-                        fromLat: widget.fromLat,
-                        fromLng: widget.fromLng,
-                        toLat: widget.toLat,
-                        toLng: widget.toLng,
-                        date: widget.date,
-                        time: widget.time,
-                        returnDate: widget.returnDate,
-                        returnTime: widget.returnTime,
-                        isOneWay:
-                            _redirectedToOutstation ? true : widget.isOneWay,
-                        isRental: widget.isRental,
-                        isAirport: widget.isAirport && !_redirectedToOutstation,
-                        airportDirection:
-                            _redirectedToOutstation
-                                ? null
-                                : widget.airportDirection,
-                        airportTerminal:
-                            _redirectedToOutstation
-                                ? null
-                                : widget.airportTerminal,
-                        rentalPackage:
-                            widget.isRental
-                                ? '${widget.packageHours ?? 8} hrs / ${widget.includedKms ?? 80} kms'
-                                : null,
-                        carName:
-                            widget.petType != null
-                                ? 'Pet Friendly ${car.displayName} (${widget.petType})'
-                                : car.displayName,
-                        price:
-                            '₹ ${(_calculatedPrices[car.name] ?? car.baseFare).toInt()}',
-                        phoneNumber: widget.phoneNumber,
-                        petType: widget.petType,
-                        pricingDetails: {
-                          ...?_pricingDetails[car.name],
-                          'includedKms': _includedKms[car.name],
-                          'perKmRate': _perKmRates[car.name] ?? car.perKmRate,
-                          'distance': _includedKms[car.name] ?? _distance,
-                        },
-                        originalPrice: _originalPrices[car.name],
-                        distance: _distance > 0 ? _distance : null,
-                      ),
-                ),
-              );
-            },
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder:
+                              (context) => BookingReviewScreen(
+                                from: widget.from,
+                                to: widget.to,
+                                fromLat: widget.fromLat,
+                                fromLng: widget.fromLng,
+                                toLat: widget.toLat,
+                                toLng: widget.toLng,
+                                date: widget.date,
+                                time: widget.time,
+                                returnDate: widget.returnDate,
+                                returnTime: widget.returnTime,
+                                isOneWay:
+                                    _redirectedToOutstation
+                                        ? true
+                                        : widget.isOneWay,
+                                isRental: widget.isRental,
+                                isAirport:
+                                    widget.isAirport &&
+                                    !_redirectedToOutstation,
+                                airportDirection:
+                                    _redirectedToOutstation
+                                        ? null
+                                        : widget.airportDirection,
+                                airportTerminal:
+                                    _redirectedToOutstation
+                                        ? null
+                                        : widget.airportTerminal,
+                                rentalPackage:
+                                    widget.isRental
+                                        ? '${widget.packageHours ?? 8} hrs / ${widget.includedKms ?? 80} kms'
+                                        : null,
+                                carName:
+                                    widget.petType != null
+                                        ? 'Pet Friendly ${car.displayName} (${widget.petType})'
+                                        : car.displayName,
+                                price:
+                                    '₹ ${(_calculatedPrices[car.name] ?? car.baseFare).toInt()}',
+                                phoneNumber: widget.phoneNumber,
+                                petType: widget.petType,
+                                pricingDetails: {
+                                  ...?_pricingDetails[car.name],
+                                  'includedKms': _includedKms[car.name],
+                                  'perKmRate':
+                                      _perKmRates[car.name] ?? car.perKmRate,
+                                  'distance':
+                                      _includedKms[car.name] ?? _distance,
+                                },
+                                originalPrice: _originalPrices[car.name],
+                                distance: _distance > 0 ? _distance : null,
+                              ),
+                        ),
+                      );
+                    },
             child: Container(
               width: double.infinity,
               height: 44,
@@ -1807,6 +1841,12 @@ class _CabSelectionScreenState extends State<CabSelectionScreen>
     if (la.contains('13') && lb.contains('13')) return true;
     if (la.contains('sedan') && lb.contains('sedan')) return true;
     if (la.contains('suv+') && lb.contains('suv+')) return true;
+    if (la.contains('suv') &&
+        !la.contains('suv+') &&
+        lb.contains('suv') &&
+        !lb.contains('suv+')) {
+      return true;
+    }
     return false;
   }
 

@@ -172,8 +172,10 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         (widget.originalPrice != null && widget.originalPrice! > rawPrice)
             ? widget.originalPrice!
             : (rawPrice * 1.12);
-    _instantSavedAmount =
-        (effectiveOriginal.toInt() - rawPrice.toInt()).clamp(0, 999999);
+    _instantSavedAmount = (effectiveOriginal.toInt() - rawPrice.toInt()).clamp(
+      0,
+      999999,
+    );
     if (_instantSavedAmount > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 220), () {
@@ -461,10 +463,11 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
   double get _fullTaxAndGatewayCharges => (_finalPrice * 0.08).ceilToDouble();
 
   int get _advanceWithFullCharges =>
-      (_advancePayableAmount + _fullTaxAndGatewayCharges).ceil();
+      (_advancePayableAmount +
+              ((_advancePayableAmount * 8) / 100).ceilToDouble())
+          .ceil();
 
-  int get _fullWithCharges =>
-      (_finalPrice + _fullTaxAndGatewayCharges).ceil();
+  int get _fullWithCharges => (_finalPrice + _fullTaxAndGatewayCharges).ceil();
 
   // Tracks WHICH pay button is currently processing: 'advance', 'full' or null.
   // Using a single nullable value ensures only the tapped button shows a loader
@@ -545,13 +548,14 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     final double configuredAdvance = _advancePayableAmount;
     final double fullTotalWithCharges = _fullWithCharges.toDouble();
     final double advanceWithFullCharges = _advanceWithFullCharges.toDouble();
-    final double bookingFare = payFull ? fullTotalWithCharges : _finalPrice;
+    final double bookingFare = fullTotalWithCharges;
     final double bookingAdvance = configuredAdvance;
     final double dueAmount =
         payFull
             ? 0.0
             : (_finalPrice - configuredAdvance).clamp(0, double.infinity);
-    final double payableBaseForPending = payFull ? _finalPrice : configuredAdvance;
+    final double payableBaseForPending =
+        payFull ? _finalPrice : configuredAdvance;
     final double? rideAdvanceOverride =
         payFull
             ? fullTotalWithCharges
@@ -814,7 +818,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   paidAmount:
                       statusRes.paidAmount > 0
                           ? statusRes.paidAmount
-                          : (payFull ? fullTotalWithCharges : advanceWithFullCharges),
+                          : (payFull
+                              ? fullTotalWithCharges
+                              : advanceWithFullCharges),
                   paymentMethod: statusRes.paymentMethod ?? 'Cashfree',
                   phoneNumber: widget.phoneNumber,
                 ),

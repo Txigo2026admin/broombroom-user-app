@@ -47,7 +47,8 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
       _isProcessing = true;
     });
 
-    final double chargesBase = widget.chargesBaseAmount ?? widget.payableAdvance;
+    final double chargesBase =
+        widget.chargesBaseAmount ?? widget.payableAdvance;
     final double totalPayableNow =
         (widget.payableAdvance + (chargesBase * 0.08).ceilToDouble())
             .ceilToDouble();
@@ -150,16 +151,8 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final double dueAmount =
-        widget.booking.dueFare > 0
-            ? widget.booking.dueFare
-            : (widget.booking.fare - widget.payableAdvance).clamp(
-              0,
-              double.infinity,
-            );
-    final double chargesBase = widget.chargesBaseAmount ?? widget.payableAdvance;
-    final double gstCharge = chargesBase * 0.05;
-    final double gatewayCharge = chargesBase * 0.03;
+    final double chargesBase =
+        widget.chargesBaseAmount ?? widget.payableAdvance;
     final double totalPayableNow =
         (widget.payableAdvance + (chargesBase * 0.08).ceilToDouble())
             .ceilToDouble();
@@ -263,12 +256,16 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                             size: 16,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Booking ID: ${widget.booking.bookingId ?? "BB_${widget.booking.id ?? ''}"}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: kInk,
+                          Flexible(
+                            child: Text(
+                              'Booking ID: ${widget.booking.bookingId ?? "BB_${widget.booking.id ?? ''}"}',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: GoogleFonts.outfit(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: kInk,
+                              ),
                             ),
                           ),
                         ],
@@ -292,14 +289,18 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Payment Summary',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: kInk,
+                              Expanded(
+                                child: Text(
+                                  'Payment Summary',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: kInk,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -336,23 +337,11 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                             '₹ ${formatRupee(widget.payableAdvance)}',
                           ),
                           const SizedBox(height: 8),
-                          _buildRow('GST (5%)', '₹ ${formatRupee(gstCharge)}'),
-                          const SizedBox(height: 8),
-                          _buildRow(
-                            'Gateway Charges (3%)',
-                            '₹ ${formatRupee(gatewayCharge)}',
-                          ),
-                          const SizedBox(height: 8),
                           _buildRow(
                             'Total Payable Now',
                             '₹ ${formatRupee(totalPayableNow)}',
                             isBold: true,
                             valueColor: const Color(0xFFE65100),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildRow(
-                            'Remaining Due at Trip',
-                            '₹ ${dueAmount.toStringAsFixed(0)}',
                           ),
                         ],
                       ),
@@ -482,13 +471,19 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
                                         size: 20,
                                       ),
                                       const SizedBox(width: 8),
-                                      Text(
-                                        'PAY NOW (₹ ${formatRupee(totalPayableNow)})',
-                                        style: GoogleFonts.outfit(
-                                          color: kInk,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                          letterSpacing: 0.5,
+                                      Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            'PAY NOW (₹ ${formatRupee(totalPayableNow)})',
+                                            maxLines: 1,
+                                            style: GoogleFonts.outfit(
+                                              color: kInk,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -574,7 +569,14 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: GoogleFonts.outfit(fontSize: 13, color: kInkSoft)),
+        Expanded(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.outfit(fontSize: 13, color: kInkSoft),
+          ),
+        ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: GoogleFonts.outfit(

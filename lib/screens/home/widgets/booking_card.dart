@@ -64,7 +64,7 @@ class _BookingCardState extends State<BookingCard> {
   void initState() {
     super.initState();
     final startDt = _getInitialStartTime();
-    final endDt = startDt.add(const Duration(hours: 3));
+    final endDt = startDt.add(const Duration(hours: 8));
 
     startDate =
         widget.initialStartDate ?? DateFormat('dd-MM-yyyy').format(startDt);
@@ -779,7 +779,9 @@ class _BookingCardState extends State<BookingCard> {
         width: double.infinity,
         height: 48,
         decoration: BoxDecoration(
-          color: const Color(0xFFFBBF24), // amber-400 (matches web search button)
+          color: const Color(
+            0xFFFBBF24,
+          ), // amber-400 (matches web search button)
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(

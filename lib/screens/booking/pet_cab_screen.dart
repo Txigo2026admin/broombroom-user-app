@@ -150,7 +150,8 @@ class _PetCabScreenState extends State<PetCabScreen> {
         return;
       }
       final pkg = _rentalPackages[_selectedPackageIndex];
-      final fromAddr = _rentalCityFullAddress ?? _rentalCityController.text.trim();
+      final fromAddr =
+          _rentalCityFullAddress ?? _rentalCityController.text.trim();
       final toAddr = 'Local (${pkg['time']})';
 
       BookingService.recordSearchLead(
@@ -196,18 +197,23 @@ class _PetCabScreenState extends State<PetCabScreen> {
         );
         return;
       }
-      final fromAddr = _isAirportPickup
-          ? (_airportFullAddress ?? _airportController.text.trim())
-          : (_airportAddressFullAddress ?? _airportAddressController.text.trim());
-      final toAddr = _isAirportPickup
-          ? (_airportAddressFullAddress ?? _airportAddressController.text.trim())
-          : (_airportFullAddress ?? _airportController.text.trim());
+      final fromAddr =
+          _isAirportPickup
+              ? (_airportFullAddress ?? _airportController.text.trim())
+              : (_airportAddressFullAddress ??
+                  _airportAddressController.text.trim());
+      final toAddr =
+          _isAirportPickup
+              ? (_airportAddressFullAddress ??
+                  _airportAddressController.text.trim())
+              : (_airportFullAddress ?? _airportController.text.trim());
 
       BookingService.recordSearchLead(
         pickupAddress: fromAddr,
         dropAddress: toAddr,
         serviceType: 'Pet Friendly Cab',
-        airportDirection: _isAirportPickup ? 'Coming from Airport' : 'Going to Airport',
+        airportDirection:
+            _isAirportPickup ? 'Coming from Airport' : 'Going to Airport',
         pickupDate: startDate,
         pickupTime: startTime,
         petFriendly: true,
@@ -326,12 +332,12 @@ class _PetCabScreenState extends State<PetCabScreen> {
                   ),
                   const SizedBox(height: 14),
                   _buildBookingCard(),
-                  const SizedBox(height: 24),
-                  _buildFeaturesSection(),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   _buildPetSelection(),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
                   _buildBookingButton(),
+                  const SizedBox(height: 26),
+                  _buildFeaturesSection(),
                   const SizedBox(height: 30),
                 ],
               ),
@@ -353,7 +359,7 @@ class _PetCabScreenState extends State<PetCabScreen> {
 
   Widget _buildSliverAppBar() {
     return SliverAppBar(
-      expandedHeight: 140,
+      expandedHeight: 190,
       pinned: true,
       backgroundColor: kAmberDeep,
       leading: IconButton(
@@ -462,55 +468,15 @@ class _PetCabScreenState extends State<PetCabScreen> {
         background: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              'assets/images/pet_cab_hero.png',
-              fit: BoxFit.cover,
-              alignment: const Alignment(0.0, -0.65),
-              errorBuilder: (context, error, stackTrace) {
-                // Shows in the `flutter run` console — fastest way to find the
-                // real path/filename mismatch when the image doesn't load.
-                debugPrint('⚠️ pet_cab_hero.png failed to load: $error');
-                return Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFFFFB300), Color(0xFFFF8F00)],
-                    ),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.pets_rounded,
-                          size: 32,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Pet Friendly Cabs',
-                          style: GoogleFonts.outfit(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Sanitized rides for your furry friends',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: SizedBox.expand(
+                key: ValueKey<String>(_selectedPet),
+                child: _buildPetArtwork(
+                  _selectedPet,
+                  alignment: _heroAlignmentForPet(_selectedPet),
+                ),
+              ),
             ),
             Container(
               decoration: BoxDecoration(
@@ -523,7 +489,7 @@ class _PetCabScreenState extends State<PetCabScreen> {
                     kBgMid.withValues(alpha: 0.7),
                     kBgMid,
                   ],
-                  stops: const [0.0, 0.55, 0.88, 1.0],
+                  stops: const [0.0, 0.72, 0.92, 1.0],
                 ),
               ),
             ),
@@ -589,13 +555,19 @@ class _PetCabScreenState extends State<PetCabScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'PET-FRIENDLY CAB BOOKING',
-                    style: GoogleFonts.outfit(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: kAmberDeep,
-                      letterSpacing: 0.9,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'PET-FRIENDLY CAB BOOKING',
+                        maxLines: 1,
+                        style: GoogleFonts.outfit(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: kAmberDeep,
+                          letterSpacing: 0.9,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -672,15 +644,18 @@ class _PetCabScreenState extends State<PetCabScreen> {
                       color: isSelected ? kInk : kInkSoft,
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      services[index]['title'] as String,
-                      maxLines: 1,
-                      style: GoogleFonts.outfit(
-                        fontSize: 9.5,
-                        fontWeight:
-                            isSelected ? FontWeight.w800 : FontWeight.w600,
-                        color: isSelected ? kInk : kInkSoft,
-                        letterSpacing: 0.3,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        services[index]['title'] as String,
+                        maxLines: 1,
+                        style: GoogleFonts.outfit(
+                          fontSize: 9.5,
+                          fontWeight:
+                              isSelected ? FontWeight.w800 : FontWeight.w600,
+                          color: isSelected ? kInk : kInkSoft,
+                          letterSpacing: 0.3,
+                        ),
                       ),
                     ),
                   ],
@@ -1226,20 +1201,28 @@ class _PetCabScreenState extends State<PetCabScreen> {
         ),
         const SizedBox(height: 16),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildFeatureItem(
-              Icons.cleaning_services_rounded,
-              'Deeply\nSanitized',
+            Expanded(
+              child: _buildFeatureItem(
+                Icons.cleaning_services_rounded,
+                'Deeply\nSanitized',
+              ),
             ),
-            _buildFeatureItem(Icons.pets_rounded, 'No Cage\nNeeded'),
-            _buildFeatureItem(
-              Icons.health_and_safety_rounded,
-              'Safety\nHarness',
+            Expanded(
+              child: _buildFeatureItem(Icons.pets_rounded, 'No Cage\nNeeded'),
             ),
-            _buildFeatureItem(
-              Icons.verified_user_rounded,
-              'Pet-Loving\nPilots',
+            Expanded(
+              child: _buildFeatureItem(
+                Icons.health_and_safety_rounded,
+                'Safety\nHarness',
+              ),
+            ),
+            Expanded(
+              child: _buildFeatureItem(
+                Icons.verified_user_rounded,
+                'Pet-Loving\nPilots',
+              ),
             ),
           ],
         ),
@@ -1248,32 +1231,88 @@ class _PetCabScreenState extends State<PetCabScreen> {
   }
 
   Widget _buildFeatureItem(IconData icon, String label) {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: kAmberSoft,
-            shape: BoxShape.circle,
-            border: Border.all(color: kInputBorder),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: kAmberSoft,
+              shape: BoxShape.circle,
+              border: Border.all(color: kInputBorder),
+            ),
+            child: Icon(icon, color: kAmberDeep, size: 22),
           ),
-          child: Icon(icon, color: kAmberDeep, size: 22),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: kInk,
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: GoogleFonts.outfit(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: kInk,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  Alignment _heroAlignmentForPet(String pet) {
+    switch (pet.toLowerCase()) {
+      case 'cat':
+        return const Alignment(0.0, 0.05);
+      case 'others':
+        return const Alignment(0.0, 0.62);
+      default:
+        return const Alignment(0.0, -0.15);
+    }
+  }
+
+  String _assetForPet(String pet) {
+    switch (pet.toLowerCase()) {
+      case 'cat':
+        return 'assets/images/pet_cab_cat.jpg';
+      case 'others':
+        return 'assets/images/pet_cab_others.jpg';
+      default:
+        return 'assets/images/pet_cab_hero.jpg';
+    }
+  }
+
+  Widget _buildPetArtwork(
+    String pet, {
+    BoxFit fit = BoxFit.cover,
+    Alignment alignment = Alignment.center,
+  }) {
+    final asset = _assetForPet(pet);
+    return Image.asset(
+      asset,
+      fit: fit,
+      alignment: alignment,
+      errorBuilder: (context, error, stackTrace) {
+        return _PetFallbackIllustration(petType: pet);
+      },
     );
   }
 
   Widget _buildPetSelection() {
+    final String petTitle =
+        _selectedPet == 'Others'
+            ? 'Traveling with Other Pets'
+            : 'Traveling with your $_selectedPet';
+    final String petSubtitle =
+        _selectedPet == 'Cat'
+            ? 'Calm cushioned backseat & cozy cabin for your cat'
+            : (_selectedPet == 'Others'
+                ? 'Safe, spacious ride for rabbits, birds & small pets'
+                : 'Harness-ready cushioned seat for your dog');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1286,14 +1325,70 @@ class _PetCabScreenState extends State<PetCabScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
           children: [
             _buildPetChip('Dog'),
-            const SizedBox(width: 12),
             _buildPetChip('Cat'),
-            const SizedBox(width: 12),
             _buildPetChip('Others'),
           ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: kCardBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: kInputBorder),
+            boxShadow: kCardShadow(),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    child: SizedBox.expand(
+                      key: ValueKey<String>('thumb_$_selectedPet'),
+                      child: _buildPetArtwork(
+                        _selectedPet,
+                        alignment: _heroAlignmentForPet(_selectedPet),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      petTitle,
+                      style: GoogleFonts.outfit(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: kInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      petSubtitle,
+                      style: GoogleFonts.outfit(
+                        fontSize: 11.5,
+                        color: kInkSoft,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -1352,13 +1447,16 @@ class _PetCabScreenState extends State<PetCabScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                'BOOK PET CAB',
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: kInk,
-                  letterSpacing: 0.8,
+              Flexible(
+                child: Text(
+                  'BOOK PET CAB',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: kInk,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1369,4 +1467,174 @@ class _PetCabScreenState extends State<PetCabScreen> {
       ),
     );
   }
+}
+
+class _PetFallbackIllustration extends StatelessWidget {
+  final String petType;
+  const _PetFallbackIllustration({required this.petType});
+
+  @override
+  Widget build(BuildContext context) {
+    final lower = petType.toLowerCase();
+    final List<Color> gradientColors =
+        lower == 'cat'
+            ? const [Color(0xFFFFE0B2), Color(0xFFFFB74D)]
+            : (lower == 'others'
+                ? const [Color(0xFFD7CCC8), Color(0xFFA1887F)]
+                : const [Color(0xFFFFCC80), Color(0xFFFF9800)]);
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
+        ),
+      ),
+      child: CustomPaint(painter: _PetScenePainter(petType: lower)),
+    );
+  }
+}
+
+class _PetScenePainter extends CustomPainter {
+  final String petType;
+  _PetScenePainter({required this.petType});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.52;
+    final r = (size.shortestSide * 0.26).clamp(12.0, 48.0);
+
+    // Subtle soft seat backdrop
+    final seatPaint = Paint()..color = Colors.white.withValues(alpha: 0.24);
+    canvas.drawCircle(Offset(cx, cy), r * 1.45, seatPaint);
+
+    final bodyPaint =
+        Paint()
+          ..color =
+              petType == 'cat'
+                  ? const Color(0xFFE67E22)
+                  : (petType == 'others'
+                      ? const Color(0xFFF5EFE6)
+                      : const Color(0xFFD97706));
+    final darkPaint = Paint()..color = const Color(0xFF2D241E);
+    final cheekPaint = Paint()..color = const Color(0xFFF48FB1);
+
+    if (petType == 'cat') {
+      // Cat ears
+      final leftEar =
+          Path()
+            ..moveTo(cx - r * 0.85, cy - r * 0.2)
+            ..lineTo(cx - r * 0.65, cy - r * 1.15)
+            ..lineTo(cx - r * 0.1, cy - r * 0.65)
+            ..close();
+      final rightEar =
+          Path()
+            ..moveTo(cx + r * 0.85, cy - r * 0.2)
+            ..lineTo(cx + r * 0.65, cy - r * 1.15)
+            ..lineTo(cx + r * 0.1, cy - r * 0.65)
+            ..close();
+      canvas.drawPath(leftEar, bodyPaint);
+      canvas.drawPath(rightEar, bodyPaint);
+
+      // Cat head
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: r * 1.85,
+          height: r * 1.55,
+        ),
+        bodyPaint,
+      );
+
+      // Eyes & nose
+      canvas.drawCircle(
+        Offset(cx - r * 0.34, cy - r * 0.1),
+        r * 0.12,
+        darkPaint,
+      );
+      canvas.drawCircle(
+        Offset(cx + r * 0.34, cy - r * 0.1),
+        r * 0.12,
+        darkPaint,
+      );
+      canvas.drawCircle(Offset(cx, cy + r * 0.12), r * 0.11, cheekPaint);
+
+      // Whiskers
+      final whiskerPaint =
+          Paint()
+            ..color = const Color(0xFF5D4037)
+            ..strokeWidth = (r * 0.06).clamp(1.0, 2.2)
+            ..strokeCap = StrokeCap.round;
+      for (final dy in [-0.04, 0.14]) {
+        canvas.drawLine(
+          Offset(cx - r * 0.55, cy + r * dy),
+          Offset(cx - r * 1.05, cy + r * (dy - 0.06)),
+          whiskerPaint,
+        );
+        canvas.drawLine(
+          Offset(cx + r * 0.55, cy + r * dy),
+          Offset(cx + r * 1.05, cy + r * (dy - 0.06)),
+          whiskerPaint,
+        );
+      }
+    } else if (petType == 'others') {
+      // Lop-eared bunny + small companion
+      final earPaint = Paint()..color = const Color(0xFFD7CCC8);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx - r * 0.34, cy - r * 0.85),
+          width: r * 0.38,
+          height: r * 0.95,
+        ),
+        earPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx + r * 0.34, cy - r * 0.85),
+          width: r * 0.38,
+          height: r * 0.95,
+        ),
+        earPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: r * 1.65,
+          height: r * 1.45,
+        ),
+        bodyPaint,
+      );
+      canvas.drawCircle(
+        Offset(cx - r * 0.3, cy - r * 0.12),
+        r * 0.11,
+        darkPaint,
+      );
+      canvas.drawCircle(
+        Offset(cx + r * 0.3, cy - r * 0.12),
+        r * 0.11,
+        darkPaint,
+      );
+      canvas.drawCircle(Offset(cx, cy + r * 0.1), r * 0.11, cheekPaint);
+    } else {
+      // Dog fallback
+      canvas.drawCircle(Offset(cx, cy), r * 0.85, bodyPaint);
+      canvas.drawCircle(
+        Offset(cx - r * 0.28, cy - r * 0.12),
+        r * 0.11,
+        darkPaint,
+      );
+      canvas.drawCircle(
+        Offset(cx + r * 0.28, cy - r * 0.12),
+        r * 0.11,
+        darkPaint,
+      );
+      canvas.drawCircle(Offset(cx, cy + r * 0.12), r * 0.14, darkPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PetScenePainter oldDelegate) =>
+      oldDelegate.petType != petType;
 }

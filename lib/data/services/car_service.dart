@@ -214,7 +214,7 @@ class CarService {
 
   /// Fetches state pricing rules from GET /api/pricing-rules/state
   static Future<List<Map<String, dynamic>>> getStateRules({
-    bool forceRefresh = false,
+    bool forceRefresh = true,
   }) async {
     if (!forceRefresh &&
         _cachedStateRules != null &&
