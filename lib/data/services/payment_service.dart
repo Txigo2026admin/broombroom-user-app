@@ -86,6 +86,8 @@ class PaymentService {
   static Future<PaymentOrderResult> createPaymentOrder(
     String bookingId, {
     String? returnUrl,
+    String? paymentOption,
+    double? amount,
   }) async {
     try {
       String? effectiveReturnUrl = returnUrl;
@@ -110,6 +112,12 @@ class PaymentService {
       final Map<String, dynamic> payload = {'bookingId': bookingId};
       if (effectiveReturnUrl != null && effectiveReturnUrl.isNotEmpty) {
         payload['returnUrl'] = effectiveReturnUrl;
+      }
+      if (paymentOption != null && paymentOption.isNotEmpty) {
+        payload['paymentOption'] = paymentOption;
+      }
+      if (amount != null && amount > 0) {
+        payload['amount'] = double.parse(amount.toStringAsFixed(2));
       }
 
       if (kDebugMode) {

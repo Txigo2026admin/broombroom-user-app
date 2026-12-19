@@ -12,12 +12,16 @@ class PaymentPendingScreen extends StatefulWidget {
   final Booking booking;
   final String phoneNumber;
   final double payableAdvance;
+  final double? chargesBaseAmount;
+  final bool isFullPayment;
 
   const PaymentPendingScreen({
     super.key,
     required this.booking,
     required this.phoneNumber,
     required this.payableAdvance,
+    this.chargesBaseAmount,
+    this.isFullPayment = false,
   });
 
   @override
@@ -43,9 +47,18 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
       _isProcessing = true;
     });
 
+    final double chargesBase = widget.chargesBaseAmount ?? widget.payableAdvance;
+    final double totalPayableNow =
+        (widget.payableAdvance + (chargesBase * 0.08).ceilToDouble())
+            .ceilToDouble();
+
     try {
       // Step 1: Create-order again
-      final orderResult = await PaymentService.createPaymentOrder(bookingId);
+      final orderResult = await PaymentService.createPaymentOrder(
+        bookingId,
+        paymentOption: widget.isFullPayment ? 'full' : 'advance',
+        amount: totalPayableNow,
+      );
 
       if (!orderResult.success || orderResult.paymentSessionId == null) {
         if (mounted) {
@@ -86,13 +99,6 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
       setState(() {
         _isProcessing = false;
       });
-
-      final double gstCharge = widget.payableAdvance * 0.05;
-      final double gatewayCharge = widget.payableAdvance * 0.03;
-      final double totalPayableNow =
-          widget.payableAdvance + gstCharge + gatewayCharge;
-      String formatRupee(double v) =>
-          v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
       if (statusResult.paymentStatus == 'SUCCESS') {
         // SUCCESS -> Navigate to Thank You page
@@ -151,10 +157,12 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen> {
               0,
               double.infinity,
             );
-    final double gstCharge = widget.payableAdvance * 0.05;
-    final double gatewayCharge = widget.payableAdvance * 0.03;
+    final double chargesBase = widget.chargesBaseAmount ?? widget.payableAdvance;
+    final double gstCharge = chargesBase * 0.05;
+    final double gatewayCharge = chargesBase * 0.03;
     final double totalPayableNow =
-        widget.payableAdvance + gstCharge + gatewayCharge;
+        (widget.payableAdvance + (chargesBase * 0.08).ceilToDouble())
+            .ceilToDouble();
     String formatRupee(double v) =>
         v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 

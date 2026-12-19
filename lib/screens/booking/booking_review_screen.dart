@@ -604,10 +604,11 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
         final altEmail = _alternateEmailController.text.trim();
         final gstCompany = _gstCompanyController.text.trim();
         final gstPin = _gstPinController.text.trim();
-        if (altEmail.isEmpty && gstCompany.isEmpty && gstPin.isEmpty) {
-          return null;
-        }
         return {
+          'paymentOption': payFull ? 'full' : 'advance',
+          'baseFare': (_basePrice - _discount).clamp(0.0, double.infinity),
+          'addonsTotal': _addonsTotal,
+          'payableNow': payFull ? fullTotalWithCharges : advanceWithFullCharges,
           if (altEmail.isNotEmpty) 'alternateEmail': altEmail,
           if (gstCompany.isNotEmpty) 'gstCompanyName': gstCompany,
           if (gstPin.isNotEmpty) 'gstPin': gstPin,
@@ -739,8 +740,12 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
       }
 
       // 2. POST /api/payment/create-order -> Cashfree paymentSessionId
+      final double orderPayableAmount =
+          payFull ? fullTotalWithCharges : advanceWithFullCharges;
       final orderRes = await PaymentService.createPaymentOrder(
         createdBooking.bookingId ?? '',
+        paymentOption: payFull ? 'full' : 'advance',
+        amount: orderPayableAmount,
       );
 
       if (!mounted) return;
@@ -767,6 +772,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   booking: createdBooking,
                   phoneNumber: widget.phoneNumber,
                   payableAdvance: payableBaseForPending,
+                  chargesBaseAmount: _finalPrice,
+                  isFullPayment: payFull,
                 ),
           ),
         );
@@ -823,6 +830,8 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   booking: statusRes.booking ?? createdBooking,
                   phoneNumber: widget.phoneNumber,
                   payableAdvance: payableBaseForPending,
+                  chargesBaseAmount: _finalPrice,
+                  isFullPayment: payFull,
                 ),
           ),
         );
