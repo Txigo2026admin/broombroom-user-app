@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/services/booking_service.dart';
 import '../../data/services/payment_service.dart';
@@ -469,6 +470,9 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
 
   int get _fullWithCharges => (_finalPrice + _fullTaxAndGatewayCharges).ceil();
 
+  int get _remainingDuringTrip =>
+      (_fullWithCharges - _advanceWithFullCharges).clamp(0, _fullWithCharges);
+
   // Tracks WHICH pay button is currently processing: 'advance', 'full' or null.
   // Using a single nullable value ensures only the tapped button shows a loader
   // and the other button stays idle (but disabled).
@@ -551,9 +555,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
     final double bookingFare = fullTotalWithCharges;
     final double bookingAdvance = configuredAdvance;
     final double dueAmount =
-        payFull
-            ? 0.0
-            : (_finalPrice - configuredAdvance).clamp(0, double.infinity);
+        payFull ? 0.0 : _remainingDuringTrip.toDouble();
     final double payableBaseForPending =
         payFull ? _finalPrice : configuredAdvance;
     final double? rideAdvanceOverride =
@@ -2120,17 +2122,12 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
               Row(
                 children: [
                   Text(
-                    'Total Fare ',
+                    'Total Fare',
                     style: GoogleFonts.outfit(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: kInk,
                     ),
-                  ),
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 15,
-                    color: kInkSoft,
                   ),
                   if (_totalSavedAmount > 0) ...[
                     const SizedBox(width: 6),
@@ -2180,13 +2177,62 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                         decorationThickness: 2.0,
                       ),
                     ),
-                  Text(
-                    '₹ $_fullWithCharges',
-                    style: GoogleFonts.outfit(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: kAmberDeep,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        '₹ $_fullWithCharges',
+                        style: GoogleFonts.outfit(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: kAmberDeep,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      GestureDetector(
+                        onTap: _showFareBreakupSheet,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xFFFFFFFF),
+                                Color(0xFFFFECB3),
+                                Color(0xFFFFCA28),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: kAmberDeep.withValues(alpha: 0.75),
+                              width: 1.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: kAmberDeep.withValues(alpha: 0.35),
+                                blurRadius: 5,
+                                offset: const Offset(0, 2.5),
+                              ),
+                              const BoxShadow(
+                                color: Colors.white,
+                                blurRadius: 2,
+                                offset: Offset(-1, -1),
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: kInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2246,7 +2292,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                             child: Text(
                               _payFullAmount
                                   ? 'Pay the complete booking amount now and travel hassle free'
-                                  : 'Pay ₹ $_advanceWithFullCharges now • Remaining ₹ ${(_finalPrice - _advancePayableAmount).clamp(0.0, double.infinity).ceil()} during trip',
+                                  : 'Pay ₹ $_advanceWithFullCharges now • Remaining ₹ $_remainingDuringTrip during trip',
                               maxLines: 1,
                               softWrap: false,
                               style: GoogleFonts.outfit(
@@ -2307,6 +2353,248 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showFareBreakupSheet() {
+    final formatter = NumberFormat('#,##,##0', 'en_IN');
+    String fmt(int v) => '₹${formatter.format(v)}';
+
+    final int addonsAmt = _addonsTotal.round();
+    final int discountedRideFare =
+        (_basePrice - _discount).clamp(0.0, double.infinity).round();
+    final int baseFareBeforeDiscount = discountedRideFare + _totalSavedAmount;
+    final int totalCharges = _fullTaxAndGatewayCharges.toInt();
+    final int gstAmt = (_finalPrice * 0.05).round();
+    final int platformAmt = (totalCharges - gstAmt).clamp(0, totalCharges);
+
+    final rawDist =
+        widget.pricingDetails?['includedKms'] ??
+        widget.pricingDetails?['billableKms'] ??
+        widget.pricingDetails?['distance'] ??
+        widget.distance;
+    final double? parsedDist =
+        rawDist != null ? double.tryParse(rawDist.toString()) : null;
+    final String discountedLabel =
+        widget.isRental && widget.rentalPackage != null
+            ? 'Discounted Fare (${widget.rentalPackage})'
+            : (parsedDist != null && parsedDist > 0
+                ? 'Discounted Fare (${parsedDist.round()} km)'
+                : 'Discounted Fare');
+
+    const Color greenInk = Color(0xFF0E7C3A);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return Container(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [kBgTop, kBgMid, kCardBg],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border(
+              top: BorderSide(color: kInputBorder, width: 1.4),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'FARE BREAKUP',
+                      style: GoogleFonts.outfit(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                        color: kInk,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(ctx),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: kAmberSoft,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: kInputBorder),
+                        ),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: kInkSoft,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  color: kInputBorder.withValues(alpha: 0.75),
+                ),
+                const SizedBox(height: 14),
+                _buildBreakupRow(
+                  'Base Fare',
+                  fmt(baseFareBeforeDiscount),
+                  labelColor: kInkSoft,
+                  valueColor: kInk,
+                ),
+                if (_totalSavedAmount > 0) ...[
+                  const SizedBox(height: 10),
+                  _buildBreakupRow(
+                    'Discount Applied',
+                    '-${fmt(_totalSavedAmount)}',
+                    labelColor: greenInk,
+                    valueColor: greenInk,
+                    isLabelBold: true,
+                    isValueBold: true,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  thickness: 1.3,
+                  color: kAmberDeep.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: 12),
+                _buildBreakupRow(
+                  discountedLabel,
+                  fmt(discountedRideFare),
+                  labelColor: kInkSoft,
+                  valueColor: kInk,
+                ),
+                if (addonsAmt > 0) ...[
+                  const SizedBox(height: 10),
+                  _buildBreakupRow(
+                    'Add-on Services',
+                    '+${fmt(addonsAmt)}',
+                    labelColor: kInkSoft,
+                    valueColor: kInk,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  color: kInputBorder.withValues(alpha: 0.75),
+                ),
+                const SizedBox(height: 12),
+                _buildBreakupRow(
+                  'GST',
+                  '+${fmt(gstAmt)}',
+                  labelColor: kInkSoft,
+                  valueColor: kInk,
+                ),
+                const SizedBox(height: 10),
+                _buildBreakupRow(
+                  'Platform Charges',
+                  '+${fmt(platformAmt)}',
+                  labelColor: kInkSoft,
+                  valueColor: kInk,
+                ),
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  color: kInputBorder.withValues(alpha: 0.75),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'TOTAL AMOUNT',
+                      style: GoogleFonts.outfit(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: kInk,
+                      ),
+                    ),
+                    Text(
+                      fmt(_fullWithCharges),
+                      style: GoogleFonts.outfit(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: kAmberDeep,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                GestureDetector(
+                  onTap: () => Navigator.pop(ctx),
+                  child: Container(
+                    width: double.infinity,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      gradient: kPrimaryGradient,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: kAmberDeep),
+                      boxShadow: kButtonShadow(opacity: 0.35),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'GOT IT',
+                        style: GoogleFonts.outfit(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: kInk,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBreakupRow(
+    String label,
+    String value, {
+    Color labelColor = kInkSoft,
+    Color valueColor = kInk,
+    bool isLabelBold = false,
+    bool isValueBold = true,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            style: GoogleFonts.outfit(
+              fontSize: 13.5,
+              fontWeight: isLabelBold ? FontWeight.w700 : FontWeight.w500,
+              color: labelColor,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          value,
+          style: GoogleFonts.outfit(
+            fontSize: 14,
+            fontWeight: isValueBold ? FontWeight.w700 : FontWeight.w500,
+            color: valueColor,
+          ),
+        ),
+      ],
     );
   }
 
